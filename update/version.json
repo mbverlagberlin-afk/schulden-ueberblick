@@ -1,8 +1,8 @@
 {
-  "version": "1.2.1",
-  "versionCode": 10201,
-  "apk": "OneSaldo-1.2.1.apk",
-  "size": 6389280,
-  "sha256": "b861baa7d84f222bf3f1c90133790a7e63521eec6b7cf6c75b49b2a9a7a96b27",
-  "notes": "Die Suche nach Updates funktioniert jetzt."
+  "version": "1.3.0",
+  "versionCode": 10300,
+  "apk": "OneSaldo-1.3.0.apk",
+  "size": 6391492,
+  "sha256": "dc02d9235b24eaf12702d9f499d48de6b75c85c9b95eedbae5c3aebefd728fdc",
+  "notes": "Ratenzahlung für jede Schuld berechnen, von 3 bis 120 Monaten oder mit eigener Rate. Ratenplan speichern, bezahlte Raten abhaken und die nächste Rate sehen."
 }
