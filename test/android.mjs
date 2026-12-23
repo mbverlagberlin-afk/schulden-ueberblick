@@ -30,6 +30,13 @@ if (!newApk) {
   try { adb('uninstall', PKG); } catch { /* war nicht installiert */ }
   adb('install', oldApk);
   adb('logcat', '-b', 'all', '-c');
+  // Zehn Kaltstarts: Die App muss jedes Mal stehen bleiben
+  for (let i = 1; i <= 10; i++) {
+    sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(3000);
+    const crash = adb('logcat', '-b', 'crash', '-d').toString().trim();
+    if (crash || !sh(`pidof ${PKG} || true`) || !focus().includes(PKG)) { console.log(`FEHLER beim ${i}. Start\n${crash.slice(0, 3000)}\n${focus()}`); process.exit(1); }
+  }
+  ok('Zehn Kaltstarts ohne Absturz');
   for (let run = 1; ; run++) {
     try { const p = await attach(); await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent())); process.exit(0); }
     catch (e) {
