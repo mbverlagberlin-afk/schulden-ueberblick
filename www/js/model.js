@@ -24,3 +24,26 @@ export function totals(debts) {
   }
   return { open, count, creditors: creditors.size, lastUpdate };
 }
+
+// ---------- Ratenzahlung ----------
+export const TERMS = [3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 96, 120];
+export function addMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+/** Rate in Cent, aufgerundet. Die letzte Rate ist entsprechend kleiner. */
+export const rateFor = (cents, months) => Math.ceil(cents / months);
+export function schedule(cents, rate) {
+  const months = Math.ceil(cents / rate);
+  return { months, last: cents - rate * (months - 1) };
+}
+/** Stand eines Ratenplans, immer aus den eingetragenen Zahlungen berechnet. */
+export function planStatus(debt) {
+  const { balance, done } = summary(debt);
+  if (!debt.plan || done) return null;
+  const { rate, first, created } = debt.plan;
+  const paid = debt.entries.filter((e) => e.type === 'payment' && e.created > created).reduce((s, e) => s + e.amount, 0);
+  const count = Math.floor(paid / rate), left = schedule(balance, rate).months;
+  return { rate, paid, count, left, next: addMonths(first, count), amount: Math.min(rate, balance), end: addMonths(first, count + left - 1), share: paid / (paid + balance) };
+}

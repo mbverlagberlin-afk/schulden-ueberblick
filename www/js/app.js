@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { summary, totals, sortEntries, daysBetween } from './model.js';
+import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, schedule, planStatus } from './model.js';
 import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
 
@@ -41,6 +41,11 @@ async function reload() { debts = await db.allDebts(); }
 
 // ---------- Übersicht ----------
 function dueText(d) {
+  const plan = planStatus(d);
+  if (plan) {
+    const n = daysBetween(isoToday(), plan.next), txt = `Rate ${euro(plan.amount)}`;
+    return n < 0 ? `<span class="late">${txt} war am ${day(plan.next)}</span>` : n <= 7 ? `<span class="late">${txt} ${n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`}</span>` : `${txt} am ${day(plan.next)}`;
+  }
   if (!d.due) return '';
   const n = daysBetween(isoToday(), d.due);
   if (n < 0) return `<span class="late">Frist war am ${day(d.due)}</span>`;
@@ -54,15 +59,17 @@ function item(d) {
 }
 function home() {
   const t = totals(debts), open = debts.filter((d) => !summary(d).done), done = debts.filter((d) => summary(d).done);
-  const cmp = { amount: (a, b) => summary(b).open - summary(a).open, due: (a, b) => (a.due || '9').localeCompare(b.due || '9'), age: (a, b) => summary(a).asOf.localeCompare(summary(b).asOf), name: (a, b) => a.creditor.localeCompare(b.creditor, 'de') }[sort];
+  const cmp = { amount: (a, b) => summary(b).open - summary(a).open, due: (a, b) => (planStatus(a)?.next || a.due || '9').localeCompare(planStatus(b)?.next || b.due || '9'), age: (a, b) => summary(a).asOf.localeCompare(summary(b).asOf), name: (a, b) => a.creditor.localeCompare(b.creditor, 'de') }[sort];
   open.sort(cmp);
+  const plans = open.map(planStatus).filter(Boolean), monthly = plans.reduce((x, y) => x + y.amount, 0);
   const court = open.filter((d) => ['mahnbescheid', 'vollstreckung'].includes(d.kind) && daysBetween(d.entries.reduce((m, e) => (e.date > m ? e.date : m), ''), isoToday()) <= 21);
   app.innerHTML = `
     <div class="bar"><img class="logo" src="icons/icon-192.png" alt=""><h1 class="brand">One<span>Saldo</span></h1><button class="plain" data-go="/mehr">Mehr</button></div>
     ${updateNote()}
     ${debts.length ? `
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
-        <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span></div>
+        <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span>
+        ${monthly ? `<p><b class="num">${euro(monthly)}</b> Raten im Monat (${plans.length} ${plans.length === 1 ? 'Ratenplan' : 'Ratenpläne'})</p>` : ''}</div>
       ${court.map((d) => `<div class="note warn"><p><b>${esc(KINDS[d.kind])}: ${esc(d.creditor)}</b></p><p>Ab der Zustellung haben Sie nur zwei Wochen für einen ${d.kind === 'mahnbescheid' ? 'Widerspruch' : 'Einspruch'}. Maßgeblich ist das Datum auf dem gelben Umschlag.</p></div>`).join('')}
       ${open.length ? `<div class="listhead"><h2>Offene Schulden</h2><select id="sort" aria-label="Sortieren">
         ${[['amount', 'Höchster Betrag'], ['due', 'Nächste Frist'], ['age', 'Ältester Stand'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -234,9 +241,10 @@ async function detail(id) {
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${esc(d.creditor)}</h1><button class="plain" data-edit>Ändern</button></div>
     <div class="sum"><span class="soft">${s.done ? 'Erledigt' : 'Offen'}</span><strong class="num">${euro(s.open)}</strong><span class="soft">Stand ${day(s.asOf)}</span></div>
-    <dl>${[['Fordert jetzt', esc(d.via)], ['Aktenzeichen', esc(d.ref)], ['Frühere Zeichen', esc((d.oldRefs || []).join(', '))], ['Letztes Schreiben', KINDS[d.kind]], ['Zahlungsfrist', s.done ? '' : d.due && day(d.due) + (d.due < isoToday() ? ' (abgelaufen)' : '')], ['Eingetragen am', day(isoToday(new Date(d.updated)))]]
+    <dl>${[['Fordert jetzt', esc(d.via)], ['Aktenzeichen', esc(d.ref)], ['Frühere Zeichen', esc((d.oldRefs || []).join(', '))], ['Letztes Schreiben', KINDS[d.kind]], ['Zahlungsfrist', s.done || d.plan ? '' : d.due && day(d.due) + (d.due < isoToday() ? ' (abgelaufen)' : '')], ['Eingetragen am', day(isoToday(new Date(d.updated)))]]
       .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <div class="row"><button data-pay ${s.done ? 'hidden' : ''}>Zahlung eintragen</button><button data-close>${d.closed ? 'Wieder öffnen' : 'Als erledigt markieren'}</button></div>
+    ${s.done ? '' : planBox(d)}
     <h2>Verlauf</h2>
     <ul class="list hist">${sortEntries(d.entries).reverse().map((e) => `<li><div class="line"><b>${e.type === 'payment' ? 'Zahlung' : esc(KINDS[e.kind])}</b><b class="num">${e.type === 'payment' ? '−' : ''}${euro(e.amount)}</b></div>
       <div class="soft small">${day(e.date)}${e.sender ? ' · ' + esc(e.sender) : ''}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}
@@ -247,6 +255,11 @@ async function detail(id) {
   wirePick(id);
   onClick('[data-manual]', () => manual(d));
   onClick('[data-pay]', () => payment(d));
+  onClick('[data-rate]', async () => {
+    const { amount } = planStatus(d);
+    if (await ask('Rate bezahlt?', `${euro(amount)} werden mit dem heutigen Datum als Zahlung eingetragen.`, 'Eintragen')) save({ ...d, entries: [...d.entries, { id: uid(), type: 'payment', amount, date: isoToday(), created: Date.now() }] });
+  });
+  onClick('[data-noplan]', async () => { if (await ask('Ratenplan beenden?', 'Die eingetragenen Zahlungen bleiben erhalten.', 'Beenden', true)) save({ ...d, plan: null }); });
   onClick('[data-edit]', () => edit(d));
   onClick('[data-close]', () => save({ ...d, closed: !d.closed }));
   onClick('[data-rm]', async (b) => {
@@ -298,6 +311,64 @@ function edit(d) {
     const entries = amount === summary(d).balance ? d.entries : [...d.entries, { id: uid(), type: 'letter', kind: 'sonstiges', date: isoToday(), amount, note: 'Betrag von Hand geändert', created: Date.now(), photos: [] }];
     save({ ...d, entries, creditor: v.creditor.trim(), via: v.via.trim(), ref: v.ref.trim(), due: v.due || null });
   });
+}
+
+// ---------- Ratenzahlung ----------
+const monthsText = (n) => `${n} ${n === 1 ? 'Monat' : 'Monate'}`;
+function planBox(d) {
+  const p = planStatus(d);
+  if (!p) return `<h2>Ratenzahlung</h2><button data-go="/raten/${d.id}" style="width:100%">Raten berechnen</button>`;
+  const late = p.next < isoToday();
+  return `<h2>Ratenzahlung</h2><div class="card">
+    <div class="line"><b>${late ? 'Offene Rate vom' : 'Nächste Rate am'} ${day(p.next)}</b><b class="num ${late ? 'late' : ''}">${euro(p.amount)}</b></div>
+    <progress max="1" value="${p.share}" aria-label="Bezahlter Anteil"></progress>
+    <p class="soft">${euro(p.paid)} bezahlt. Noch ${p.left} ${p.left === 1 ? 'Rate' : 'Raten'}, fertig am ${day(p.end)}.</p>
+    <div class="row"><button class="main" data-rate>Rate bezahlt</button><button data-go="/raten/${d.id}">Plan ändern</button></div>
+    <button class="plain danger small" data-noplan style="margin-left:-1rem">Ratenplan beenden</button></div>`;
+}
+function rates(id) {
+  const d = byId(id);
+  if (!d || summary(d).done) return go('/', true);
+  const total = summary(d).balance, today = isoToday(), old = planStatus(d);
+  const terms = TERMS.filter((n) => n <= 3 || total / n >= 500); // Raten unter 5 Euro sind nicht üblich
+  let rate = old?.rate || 0;
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Raten für ${esc(d.creditor)}</h1></div>
+    <div class="sum"><span class="soft">Offen</span><strong class="num">${euro(total)}</strong></div>
+    <h2>Laufzeit wählen</h2>
+    <ul class="list">${terms.map((n) => `<li><button class="item term" data-term="${n}" aria-pressed="false"><b>${monthsText(n)}</b><span><b class="num">${euro(rateFor(total, n))}</b> im Monat</span></button></li>`).join('')}</ul>
+    <h2>Oder selbst festlegen</h2>
+    <form id="rf" novalidate><div class="two">
+      <label>Rate im Monat in Euro<input name="rate" inputmode="decimal" autocomplete="off"></label>
+      <label>Anzahl Monate<input name="months" inputmode="numeric" autocomplete="off"></label></div>
+      <label>Erste Rate am<input type="date" name="first" value="${old?.next || addMonths(today.slice(0, 8) + '01', 1)}"></label>
+      <div class="note" id="result" role="status">Wählen Sie eine Laufzeit oder geben Sie eine Rate ein.</div>
+      <p class="soft small">Ohne Zinsen und Gebühren gerechnet. Eine Ratenzahlung gilt erst, wenn der Gläubiger zustimmt, am besten schriftlich.</p>
+      <div class="foot"><div><button class="main" type="submit">Ratenplan speichern</button></div></div></form>`;
+  const f = $('#rf');
+  const show = (from) => {
+    const valid = rate > 0 && rate <= total && schedule(total, rate).months <= 600;
+    const s = valid && schedule(total, rate);
+    app.querySelectorAll('[data-term]').forEach((b) => b.setAttribute('aria-pressed', valid && rateFor(total, +b.dataset.term) === rate));
+    if (from !== 'rate') f.rate.value = valid ? plain(rate) : '';
+    if (from !== 'months') f.months.value = valid ? s.months : '';
+    $('#result').className = 'note';
+    $('#result').innerHTML = !valid ? 'Wählen Sie eine Laufzeit oder geben Sie eine Rate ein.'
+      : `<b>${monthsText(s.months)} lang ${euro(rate)}</b>${s.last !== rate ? `, die letzte Rate beträgt ${euro(s.last)}` : ''}${f.first.value ? `. Fertig am ${day(addMonths(f.first.value, s.months - 1))}` : ''}.`;
+    return valid;
+  };
+  onClick('[data-term]', (b) => { rate = rateFor(total, +b.dataset.term); show(); $('#result').scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+  f.rate.oninput = () => { rate = Math.min(toCents(f.rate.value) || 0, total); show('rate'); };
+  f.months.oninput = () => { const n = /^\d{1,3}$/.test(f.months.value.trim()) ? +f.months.value : 0; rate = n ? rateFor(total, n) : 0; show('months'); };
+  f.first.onchange = () => show();
+  show();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const bad = !show() ? 'Bitte eine Laufzeit wählen oder eine gültige Rate eingeben.' : !f.first.value ? 'Bitte das Datum der ersten Rate eintragen.' : '';
+    if (bad) { $('#result').className = 'note warn'; $('#result').textContent = bad; return; }
+    try { await db.saveDebt({ ...d, plan: { rate, first: f.first.value, created: Date.now() }, updated: Date.now() }); } catch { return toast('Speichern fehlgeschlagen.'); }
+    await reload(); toast('Ratenplan gespeichert'); history.back();
+  };
 }
 
 // ---------- Update (nur Version aus dem OneAppStore) ----------
@@ -361,8 +432,8 @@ async function deliver(name, text, type) {
 export function csv(list) {
   // Führende =,+,-,@ entschärfen, damit Excel sie nicht als Formel ausführt
   const q = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-  const rows = list.map((d) => { const s = summary(d); return [d.creditor, d.via, d.ref, plain(s.open), day(s.asOf), d.due ? day(d.due) : '', KINDS[d.kind], s.done ? 'erledigt' : 'offen']; });
-  return '\ufeff' + [['Gläubiger', 'Inkasso/Anwalt', 'Aktenzeichen', 'Offen in Euro', 'Stand', 'Frist', 'Letztes Schreiben', 'Status'], ...rows].map((r) => r.map(q).join(';')).join('\r\n');
+  const rows = list.map((d) => { const s = summary(d), r = planStatus(d); return [d.creditor, d.via, d.ref, plain(s.open), day(s.asOf), d.due ? day(d.due) : '', KINDS[d.kind], s.done ? 'erledigt' : 'offen', r ? plain(r.amount) : '', r ? day(r.next) : '', r ? r.left : '']; });
+  return '\ufeff' + [['Gläubiger', 'Inkasso/Anwalt', 'Aktenzeichen', 'Offen in Euro', 'Stand', 'Frist', 'Letztes Schreiben', 'Status', 'Monatsrate in Euro', 'Nächste Rate', 'Raten übrig'], ...rows].map((r) => r.map(q).join(';')).join('\r\n');
 }
 function more() {
   app.innerHTML = `
@@ -387,7 +458,8 @@ const validId = (x) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x);
 const isDate = (x) => /^\d{4}-\d\d-\d\d$/.test(x);
 export function validBackup(b) {
   return b?.app === 'schulden-ueberblick' && b.version === 1 && Array.isArray(b.debts) && Array.isArray(b.photos)
-    && b.debts.every((d) => validId(d.id) && typeof d.creditor === 'string' && Number.isFinite(d.updated) && (!d.due || isDate(d.due)) && Array.isArray(d.entries) && d.entries.length
+    && b.debts.every((d) => validId(d.id) && typeof d.creditor === 'string' && Number.isFinite(d.updated) && (!d.due || isDate(d.due))
+      && (!d.plan || (Number.isInteger(d.plan.rate) && d.plan.rate > 0 && isDate(d.plan.first) && Number.isFinite(d.plan.created))) && Array.isArray(d.entries) && d.entries.length
       && d.entries.every((e) => validId(e.id) && Number.isFinite(e.amount) && isDate(e.date) && (e.photos || []).every(validId)))
     && b.photos.every((p) => validId(p.id) && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.data));
 }
@@ -402,7 +474,7 @@ $('#imp').onchange = async (e) => {
 function render() {
   if (dlg.open) dlg.close();
   const [, page, id] = location.hash.slice(1).split('/');
-  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, datenschutz: privacy }[page] || home)();
+  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, raten: () => rates(id), datenschutz: privacy }[page] || home)();
   onClick('[data-go]', (b) => go(b.dataset.go));
   onClick('[data-back]', () => (history.length > 1 ? history.back() : go('/', true)));
 }

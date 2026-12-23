@@ -93,3 +93,6 @@ a { color: var(--act); }
 @media (prefers-color-scheme: dark) { .brand span { color: #3fd6bb; } }
 .foot.three > div { flex-wrap: wrap; } .foot.three .main { flex: 1 0 100%; } .foot.three button:not(.main) { flex: 1 1 9rem; min-height: 48px; }
 main:has(.foot.three) { padding-bottom: calc(var(--bot) + 11rem); } main:has(.foot.three) ~ #toast { bottom: calc(var(--bot) + 10.5rem); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; } .card .line { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
+.late { color: var(--warn); }
+.term[aria-pressed=true] { background: var(--act-bg); box-shadow: inset 4px 0 var(--act); }

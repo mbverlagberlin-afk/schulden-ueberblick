@@ -49,6 +49,15 @@ try {
   await p.click('[data-manual]'); await p.waitForSelector('#f'); assert.equal(await p.inputValue('[name=creditor]'), 'Zahnarzt Dr. Beispiel'); await p.fill('[name=amount]', '60,50'); await p.click('button[type=submit]'); await p.waitForFunction(() => /60,50/.test(document.querySelector('.sum strong')?.textContent));
   assert.equal(await p.locator('.hist li').count(), 2); await p.waitForTimeout(3600); await p.screenshot({ path: `${out}/ui-hand-detail.png` });
   await p.goto('http://localhost:8099/#/'); await p.waitForFunction(() => document.querySelectorAll('.list .item').length === 6); await p.screenshot({ path: `${out}/ui-start.png` });
+  // Ratenplan: Laufzeit wählen, eigene Rate, speichern, Rate abhaken
+  await p.click('.item >> nth=0'); await p.waitForSelector('.hist'); await p.waitForTimeout(3600); await p.click('[data-go^="/raten"]'); await p.waitForSelector('[data-term]');
+  await p.click('button[type=submit]'); assert.match(await p.textContent('#result'), /Bitte eine Laufzeit/);
+  await p.click('[data-term="36"]'); assert.equal(await p.inputValue('[name=rate]'), '33,34'); assert.match(await p.textContent('#result'), /letzte Rate beträgt 33,10/);
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/ui-raten.png` });
+  await p.fill('[name=months]', '10'); assert.equal(await p.inputValue('[name=rate]'), '120,00'); await p.fill('[name=rate]', '100'); assert.equal(await p.inputValue('[name=months]'), '12');
+  await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); await p.click('[data-rate]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => /1\.100,00/.test(document.querySelector('.sum strong').textContent));
+  assert.match(await p.textContent('.card'), /Noch 11 Raten/); await p.waitForTimeout(3600); await p.screenshot({ path: `${out}/ui-plan.png` });
+  await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list'); assert.match(await p.textContent('.sum'), /100,00.*Raten im Monat/s); await p.screenshot({ path: `${out}/ui-start.png` });
   assert.deepEqual(ext, [], 'keine Anfragen an fremde Server');
   await ctx.setOffline(false);
   const st = await ctx.storageState({ indexedDB: true });

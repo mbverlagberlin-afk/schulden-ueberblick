@@ -2,6 +2,10 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.3.0
+- Ratenzahlung für jede Schuld berechnen, von 3 bis 120 Monaten oder mit eigener Rate.
+- Ratenplan speichern, bezahlte Raten abhaken und die nächste Rate sehen.
+
 ## 1.2.1
 - Die Suche nach Updates funktioniert jetzt.
 
