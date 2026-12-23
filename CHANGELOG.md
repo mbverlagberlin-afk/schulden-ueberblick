@@ -4,7 +4,6 @@ Der oberste Abschnitt erscheint in der App beim Update.
 
 ## 1.5.0
 - Neuer Name: Aus OneSaldo wird Schuldenblick. Ihre Daten bleiben erhalten.
-- Behoben: Die App konnte sich kurz nach dem Start von selbst schließen.
 
 ## 1.4.0
 - Ratenpläne rechnen auf Wunsch Zinsen und Gebühren mit ein, auch mit dem aktuellen gesetzlichen Zinssatz.
