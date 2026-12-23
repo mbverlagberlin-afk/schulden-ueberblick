@@ -58,6 +58,15 @@ try {
   await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); await p.click('[data-rate]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => /1\.100,00/.test(document.querySelector('.sum strong').textContent));
   assert.match(await p.textContent('.card'), /Noch 11 Raten/); await p.waitForTimeout(3600); await p.screenshot({ path: `${out}/ui-plan.png` });
   await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list'); assert.match(await p.textContent('.sum'), /100,00.*Raten im Monat/s); await p.screenshot({ path: `${out}/ui-start.png` });
+  // Zinsen und Gebühren
+  await p.click('.item >> nth=0'); await p.click('[data-go^="/raten"]'); await p.waitForSelector('[data-term]');
+  assert.match(await p.textContent('#result'), /11 Monate lang 100,00/);
+  await p.fill('[name=first]', '2027-01-01'); await p.selectOption('[name=mode]', 'legal'); assert.match(await p.textContent('[name=mode] option:checked'), /7,02 %/);
+  await p.fill('[name=fee]', '25'); await p.click('[data-term="12"]'); assert.match(await p.textContent('#result'), /Zinsen .*Gebühren 25,00.*Insgesamt/s); console.log((await p.textContent('#result')).replace(/\s+/g, ' '));
+  await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/ui-zins.png` }); await p.evaluate(() => scrollTo(0, 9999)); await p.waitForTimeout(200); await p.screenshot({ path: `${out}/ui-zins2.png` });
+  await p.selectOption('[name=mode]', 'own'); await p.fill('[name=percent]', 'abc'); assert.match(await p.textContent('#result'), /als Zahl/); await p.fill('[name=percent]', '5,5');
+  await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); assert.match(await p.textContent('.hist'), /Zinsen und Gebühren laut Ratenplan/); await p.waitForTimeout(3600); await p.evaluate(() => scrollTo(0, 250)); await p.screenshot({ path: `${out}/ui-zins3.png` });
+  await p.click('[data-noplan]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => /1\.100,00/.test(document.querySelector('.sum strong').textContent));
   assert.deepEqual(ext, [], 'keine Anfragen an fremde Server');
   await ctx.setOffline(false);
   const st = await ctx.storageState({ indexedDB: true });

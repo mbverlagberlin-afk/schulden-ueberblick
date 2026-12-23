@@ -1,11 +1,11 @@
-// Rechenregeln: Ein Brief setzt den Stand neu, eine Zahlung zieht ab.
+// Rechenregeln: Ein Brief setzt den Stand neu, eine Zahlung zieht ab, Zinsen und Gebühren eines Ratenplans kommen dazu.
 export function sortEntries(entries) {
   return [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
 }
 export function summary(debt) {
   let balance = 0, asOf = null;
   for (const e of sortEntries(debt.entries)) {
-    balance = e.type === 'payment' ? Math.max(0, balance - e.amount) : e.amount;
+    balance = e.type === 'payment' ? Math.max(0, balance - e.amount) : e.type === 'cost' ? balance + e.amount : e.amount;
     asOf = e.date;
   }
   const open = debt.closed ? 0 : balance;
@@ -32,8 +32,52 @@ export function addMonths(iso, n) {
   const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 }
-/** Rate in Cent, aufgerundet. Die letzte Rate ist entsprechend kleiner. */
-export const rateFor = (cents, months) => Math.ceil(cents / months);
+// Basiszinssatz nach § 247 BGB laut Bundesbank, ändert sich jeweils am 1. Januar und 1. Juli. Neue Werte hier ergänzen.
+export const BASE_RATES = [['2026-07-01', 1.52], ['2027-01-01', 2.02]];
+/** Gesetzliche Verzugszinsen für Verbraucher: Basiszinssatz plus 5 Prozentpunkte (§ 288 BGB). */
+export function legalRate(iso) {
+  const [since, base] = BASE_RATES.findLast(([d]) => d <= iso) || BASE_RATES[0];
+  return { since, percent: Math.round((base + 5) * 100) / 100 };
+}
+/**
+ * Rechnet einen Ratenplan Monat für Monat durch. Jede Rate deckt zuerst Gebühren, dann Zinsen, dann die Schuld (§ 367 BGB).
+ * Zinsen fallen nur auf die Schuld an, nicht auf Zinsen oder Gebühren. Gibt null zurück, wenn die Rate nie reicht.
+ */
+export function simulate(principal, rate, { percent = 0, fee = 0, perRate = 0 } = {}, limit = 600) {
+  let left = principal, extra = fee, interest = 0, sumInterest = 0, fees = fee, months = 0, last = 0;
+  while (left + extra + interest > 0) {
+    if (months >= limit) return null;
+    const i = Math.round((left * percent) / 1200);
+    interest += i; sumInterest += i; extra += perRate; fees += perRate; months++;
+    last = Math.min(rate, left + extra + interest);
+    let pay = last;
+    for (const part of ['extra', 'interest', 'left']) {
+      const v = part === 'extra' ? extra : part === 'interest' ? interest : left, p = Math.min(v, pay);
+      pay -= p;
+      if (part === 'extra') extra -= p; else if (part === 'interest') interest -= p; else left -= p;
+    }
+  }
+  return { months, last, interest: sumInterest, fees, costs: sumInterest + fees, total: principal + sumInterest + fees };
+}
+/** Kleinste Rate in Cent, mit der die Schuld samt Zinsen und Gebühren in der Laufzeit bezahlt ist. */
+export function rateFor(cents, months, costs = {}) {
+  let lo = Math.ceil(cents / months), hi = cents + (costs.fee || 0) + (costs.perRate || 0) * months + Math.ceil((cents * (costs.percent || 0) * months) / 1200) + months;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (simulate(cents, mid, costs, months)) hi = mid; else lo = mid + 1; }
+  return lo;
+}
+/** Beendet den Plan: Von den vorab eingerechneten Kosten bleibt nur, was bis zur letzten bezahlten Rate angefallen ist. */
+export function settle(debt) {
+  const { plan } = debt;
+  if (!plan?.costId) return { ...debt, plan: null };
+  const count = planStatus(debt)?.count || 0;
+  let accrued = 0;
+  if (count) {
+    let left = plan.base, open = plan.fee; accrued = plan.fee;
+    for (let k = 0; k < count && left > 0; k++) { const c = Math.round((left * plan.percent) / 1200) + plan.perRate; accrued += c; open += c; const p = Math.min(open, plan.rate); open -= p; left -= Math.min(left, plan.rate - p); }
+  }
+  const entries = debt.entries.map((e) => (e.id === plan.costId ? { ...e, amount: Math.min(e.amount, accrued) } : e)).filter((e) => e.id !== plan.costId || e.amount > 0);
+  return { ...debt, plan: null, entries };
+}
 export function schedule(cents, rate) {
   const months = Math.ceil(cents / rate);
   return { months, last: cents - rate * (months - 1) };

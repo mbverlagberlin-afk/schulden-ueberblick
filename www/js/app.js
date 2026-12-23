@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, schedule, planStatus } from './model.js';
+import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, planStatus, simulate, legalRate, settle } from './model.js';
 import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
 
@@ -220,7 +220,7 @@ async function store(v, amount) {
   const entry = { id: uid(), type: 'letter', kind: v.kind, date: v.date, amount, note: v.note.trim(), created: now, photos: photos.map((p) => p.id), sender: v.via.trim() || v.creditor.trim() };
   const old = byId(v.target);
   const d = old ? structuredClone(old) : { id: uid(), entries: [], oldRefs: [], created: now };
-  const newest = !old || v.date >= summary(old).asOf;
+  const newest = !old || old.entries.every((e) => e.type !== 'letter' || e.date <= v.date);
   d.entries.push(entry); d.updated = now;
   const ref = v.ref.trim();
   if (newest) {
@@ -237,7 +237,7 @@ async function store(v, amount) {
 async function detail(id) {
   const d = byId(id);
   if (!d) return go('/', true);
-  const s = summary(d);
+  const s = summary(d), letters = d.entries.filter((e) => e.type === 'letter').length;
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${esc(d.creditor)}</h1><button class="plain" data-edit>Ändern</button></div>
     <div class="sum"><span class="soft">${s.done ? 'Erledigt' : 'Offen'}</span><strong class="num">${euro(s.open)}</strong><span class="soft">Stand ${day(s.asOf)}</span></div>
@@ -246,10 +246,10 @@ async function detail(id) {
     <div class="row"><button data-pay ${s.done ? 'hidden' : ''}>Zahlung eintragen</button><button data-close>${d.closed ? 'Wieder öffnen' : 'Als erledigt markieren'}</button></div>
     ${s.done ? '' : planBox(d)}
     <h2>Verlauf</h2>
-    <ul class="list hist">${sortEntries(d.entries).reverse().map((e) => `<li><div class="line"><b>${e.type === 'payment' ? 'Zahlung' : esc(KINDS[e.kind])}</b><b class="num">${e.type === 'payment' ? '−' : ''}${euro(e.amount)}</b></div>
+    <ul class="list hist">${sortEntries(d.entries).reverse().map((e) => `<li><div class="line"><b>${e.type === 'payment' ? 'Zahlung' : e.type === 'cost' ? 'Zinsen und Gebühren laut Ratenplan' : esc(KINDS[e.kind])}</b><b class="num">${e.type === 'payment' ? '−' : e.type === 'cost' ? '+' : ''}${euro(e.amount)}</b></div>
       <div class="soft small">${day(e.date)}${e.sender ? ' · ' + esc(e.sender) : ''}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}
       ${e.photos?.length ? `<div class="thumbs">${e.photos.map((p, i) => `<button data-photo="${p}" aria-label="Seite ${i + 1} ansehen"></button>`).join('')}</div>` : ''}
-      ${d.entries.length > 1 ? `<button class="plain danger small" data-rm="${e.id}" style="margin-left:-1rem">Eintrag löschen</button>` : ''}</li>`).join('')}</ul>
+      ${e.type === 'payment' || (e.type === 'letter' && letters > 1) ? `<button class="plain danger small" data-rm="${e.id}" style="margin-left:-1rem">Eintrag löschen</button>` : ''}</li>`).join('')}</ul>
     <p><button class="plain danger" data-del style="margin-left:-1rem">Diese Schuld löschen</button></p>
     <div class="foot three"><div><button class="main" data-cam>Neuen Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>`;
   wirePick(id);
@@ -259,7 +259,7 @@ async function detail(id) {
     const { amount } = planStatus(d);
     if (await ask('Rate bezahlt?', `${euro(amount)} werden mit dem heutigen Datum als Zahlung eingetragen.`, 'Eintragen')) save({ ...d, entries: [...d.entries, { id: uid(), type: 'payment', amount, date: isoToday(), created: Date.now() }] });
   });
-  onClick('[data-noplan]', async () => { if (await ask('Ratenplan beenden?', 'Die eingetragenen Zahlungen bleiben erhalten.', 'Beenden', true)) save({ ...d, plan: null }); });
+  onClick('[data-noplan]', async () => { if (await ask('Ratenplan beenden?', d.plan.costId ? 'Die eingetragenen Zahlungen bleiben erhalten. Künftige Zinsen und Gebühren aus dem Plan werden wieder abgezogen.' : 'Die eingetragenen Zahlungen bleiben erhalten.', 'Beenden', true)) save(settle(d)); });
   onClick('[data-edit]', () => edit(d));
   onClick('[data-close]', () => save({ ...d, closed: !d.closed }));
   onClick('[data-rm]', async (b) => {
@@ -318,55 +318,84 @@ const monthsText = (n) => `${n} ${n === 1 ? 'Monat' : 'Monate'}`;
 function planBox(d) {
   const p = planStatus(d);
   if (!p) return `<h2>Ratenzahlung</h2><button data-go="/raten/${d.id}" style="width:100%">Raten berechnen</button>`;
-  const late = p.next < isoToday();
+  const late = p.next < isoToday(), cost = d.entries.find((e) => e.id === d.plan.costId);
   return `<h2>Ratenzahlung</h2><div class="card">
     <div class="line"><b>${late ? 'Offene Rate vom' : 'Nächste Rate am'} ${day(p.next)}</b><b class="num ${late ? 'late' : ''}">${euro(p.amount)}</b></div>
     <progress max="1" value="${p.share}" aria-label="Bezahlter Anteil"></progress>
     <p class="soft">${euro(p.paid)} bezahlt. Noch ${p.left} ${p.left === 1 ? 'Rate' : 'Raten'}, fertig am ${day(p.end)}.</p>
+    ${cost ? `<p class="soft">Im offenen Betrag sind ${euro(cost.amount)} Zinsen und Gebühren für die ganze Laufzeit eingerechnet.</p>` : ''}
     <div class="row"><button class="main" data-rate>Rate bezahlt</button><button data-go="/raten/${d.id}">Plan ändern</button></div>
     <button class="plain danger small" data-noplan style="margin-left:-1rem">Ratenplan beenden</button></div>`;
 }
+const percentText = (n) => `${String(n).replace('.', ',')} %`;
 function rates(id) {
   const d = byId(id);
   if (!d || summary(d).done) return go('/', true);
-  const total = summary(d).balance, today = isoToday(), old = planStatus(d);
-  const terms = TERMS.filter((n) => n <= 3 || total / n >= 500); // Raten unter 5 Euro sind nicht üblich
-  let rate = old?.rate || 0;
+  const old = d.plan && planStatus(d), clean = settle(d), total = summary(clean).balance;
+  const was = old && d.plan.costId ? d.plan : null;
+  let rate = 0, months = 0, sim = null;
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Raten für ${esc(d.creditor)}</h1></div>
-    <div class="sum"><span class="soft">Offen</span><strong class="num">${euro(total)}</strong></div>
-    <h2>Laufzeit wählen</h2>
-    <ul class="list">${terms.map((n) => `<li><button class="item term" data-term="${n}" aria-pressed="false"><b>${monthsText(n)}</b><span><b class="num">${euro(rateFor(total, n))}</b> im Monat</span></button></li>`).join('')}</ul>
-    <h2>Oder selbst festlegen</h2>
-    <form id="rf" novalidate><div class="two">
-      <label>Rate im Monat in Euro<input name="rate" inputmode="decimal" autocomplete="off"></label>
-      <label>Anzahl Monate<input name="months" inputmode="numeric" autocomplete="off"></label></div>
-      <label>Erste Rate am<input type="date" name="first" value="${old?.next || addMonths(today.slice(0, 8) + '01', 1)}"></label>
-      <div class="note" id="result" role="status">Wählen Sie eine Laufzeit oder geben Sie eine Rate ein.</div>
-      <p class="soft small">Ohne Zinsen und Gebühren gerechnet. Eine Ratenzahlung gilt erst, wenn der Gläubiger zustimmt, am besten schriftlich.</p>
+    <div class="sum"><span class="soft">Offen ohne künftige Zinsen</span><strong class="num">${euro(total)}</strong></div>
+    <form id="rf" novalidate>
+      <h2>Zinsen und Gebühren</h2>
+      <label>Zinsen<select name="mode"><option value="none">Keine Zinsen</option><option value="legal"></option><option value="own">Eigener Zinssatz</option></select></label>
+      <label id="own" hidden>Zinssatz im Jahr in Prozent<input name="percent" inputmode="decimal" autocomplete="off" value="${was?.percent ? String(was.percent).replace('.', ',') : ''}"></label>
+      <div class="two">
+        <label>Einmalige Gebühr in Euro<input name="fee" inputmode="decimal" autocomplete="off" value="${was?.fee && !old.count ? plain(was.fee) : ''}"><span class="hint">Zum Beispiel für die Ratenvereinbarung</span></label>
+        <label>Gebühr je Rate in Euro<input name="perRate" inputmode="decimal" autocomplete="off" value="${was?.perRate ? plain(was.perRate) : ''}"></label></div>
+      <p class="soft small" style="margin-top:-.4rem">Nur eintragen, was noch nicht im offenen Betrag steckt.</p>
+      <h2>Laufzeit wählen</h2>
+      <ul class="list" id="terms"></ul>
+      <h2>Oder selbst festlegen</h2>
+      <div class="two">
+        <label>Rate im Monat in Euro<input name="rate" inputmode="decimal" autocomplete="off"></label>
+        <label>Anzahl Monate<input name="months" inputmode="numeric" autocomplete="off"></label></div>
+      <label>Erste Rate am<input type="date" name="first" value="${old?.next || addMonths(isoToday().slice(0, 8) + '01', 1)}"></label>
+      <div class="note" id="result" role="status"></div>
+      <p class="soft small">Die Berechnung nimmt an, dass der Zinssatz gleich bleibt und Sie jeden Monat pünktlich zahlen. Der gesetzliche Zinssatz gilt für Verbraucher im Verzug und ändert sich zum 1. Januar und 1. Juli. Eine Ratenzahlung gilt erst, wenn der Gläubiger zustimmt.</p>
       <div class="foot"><div><button class="main" type="submit">Ratenplan speichern</button></div></div></form>`;
   const f = $('#rf');
-  const show = (from) => {
-    const valid = rate > 0 && rate <= total && schedule(total, rate).months <= 600;
-    const s = valid && schedule(total, rate);
-    app.querySelectorAll('[data-term]').forEach((b) => b.setAttribute('aria-pressed', valid && rateFor(total, +b.dataset.term) === rate));
-    if (from !== 'rate') f.rate.value = valid ? plain(rate) : '';
-    if (from !== 'months') f.months.value = valid ? s.months : '';
-    $('#result').className = 'note';
-    $('#result').innerHTML = !valid ? 'Wählen Sie eine Laufzeit oder geben Sie eine Rate ein.'
-      : `<b>${monthsText(s.months)} lang ${euro(rate)}</b>${s.last !== rate ? `, die letzte Rate beträgt ${euro(s.last)}` : ''}${f.first.value ? `. Fertig am ${day(addMonths(f.first.value, s.months - 1))}` : ''}.`;
-    return valid;
+  f.mode.value = was?.percent ? 'own' : 'none';
+  const money = (v) => (v.trim() ? toCents(v) : 0);
+  const readCosts = () => {
+    const legal = legalRate(f.first.value || isoToday());
+    f.mode.options[1].textContent = `Gesetzliche Verzugszinsen, ${percentText(legal.percent)}`;
+    $('#own').hidden = f.mode.value !== 'own';
+    const raw = f.percent.value.trim().replace(/\s*%$/, '').replace(',', '.');
+    const percent = f.mode.value === 'legal' ? legal.percent : f.mode.value === 'none' ? 0 : /^\d{1,2}(\.\d{1,3})?$/.test(raw) ? +raw : null;
+    return { percent, fee: money(f.fee.value), perRate: money(f.perRate.value) };
   };
-  onClick('[data-term]', (b) => { rate = rateFor(total, +b.dataset.term); show(); $('#result').scrollIntoView({ block: 'center', behavior: 'smooth' }); });
-  f.rate.oninput = () => { rate = Math.min(toCents(f.rate.value) || 0, total); show('rate'); };
-  f.months.oninput = () => { const n = /^\d{1,3}$/.test(f.months.value.trim()) ? +f.months.value : 0; rate = n ? rateFor(total, n) : 0; show('months'); };
-  f.first.onchange = () => show();
+  // Zuletzt gewählt wurde entweder eine Laufzeit (months) oder eine Rate (rate), das andere ergibt sich daraus
+  const show = (from) => {
+    const c = readCosts(), bad = c.percent == null ? 'Bitte den Zinssatz als Zahl eingeben, zum Beispiel 5,5.' : c.fee == null || c.perRate == null ? 'Bitte die Gebühr als Betrag eingeben, zum Beispiel 25,00.' : '';
+    const terms = bad ? [] : TERMS.filter((n) => n <= 3 || total / n >= 500).map((n) => [n, rateFor(total, n, c)]); // Raten unter 5 Euro sind nicht üblich
+    if (months && !bad) rate = rateFor(total, months, c);
+    sim = !bad && rate > 0 ? simulate(total, rate, c) : null;
+    $('#terms').innerHTML = terms.map(([n, r]) => `<li><button type="button" class="item term" data-term="${n}" aria-pressed="${!!sim && r === rate}"><b>${monthsText(n)}</b><span><b class="num">${euro(r)}</b> im Monat</span></button></li>`).join('');
+    onClick('[data-term]', (b) => { months = +b.dataset.term; show(); $('#result').scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+    if (from !== 'rate') f.rate.value = rate && !bad ? plain(rate) : '';
+    if (from !== 'months') f.months.value = sim ? sim.months : '';
+    const box = $('#result'); box.className = bad || (rate && !sim) ? 'note warn' : 'note';
+    box.innerHTML = bad || (!rate ? 'Wählen Sie eine Laufzeit oder geben Sie eine Rate ein.' : !sim ? 'Diese Rate ist zu niedrig. Damit wird die Schuld in 50 Jahren nicht fertig bezahlt.'
+      : `<p><b>${monthsText(sim.months)} lang ${euro(Math.min(rate, sim.total))}</b>${sim.last < rate && sim.months > 1 ? `, die letzte Rate beträgt ${euro(sim.last)}` : ''}.${f.first.value ? ` Fertig am ${day(addMonths(f.first.value, sim.months - 1))}.` : ''}</p>
+        ${sim.costs ? `<p>${[sim.interest && `Zinsen ${euro(sim.interest)}`, sim.fees && `Gebühren ${euro(sim.fees)}`].filter(Boolean).join(', ')}. Insgesamt zahlen Sie <b>${euro(sim.total)}</b>.</p>` : ''}`);
+    return { c, bad };
+  };
+  f.rate.oninput = () => { months = 0; rate = toCents(f.rate.value) || 0; show('rate'); };
+  f.months.oninput = () => { months = /^\d{1,3}$/.test(f.months.value.trim()) && +f.months.value <= 600 ? +f.months.value : 0; rate = 0; show('months'); };
+  for (const x of [f.percent, f.fee, f.perRate]) x.oninput = () => show();
+  f.mode.onchange = f.first.onchange = () => show();
+  if (old) rate = old.rate;
   show();
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const bad = !show() ? 'Bitte eine Laufzeit wählen oder eine gültige Rate eingeben.' : !f.first.value ? 'Bitte das Datum der ersten Rate eintragen.' : '';
-    if (bad) { $('#result').className = 'note warn'; $('#result').textContent = bad; return; }
-    try { await db.saveDebt({ ...d, plan: { rate, first: f.first.value, created: Date.now() }, updated: Date.now() }); } catch { return toast('Speichern fehlgeschlagen.'); }
+    const { c, bad } = show('rate');
+    const err = bad || (!sim ? 'Bitte eine Laufzeit wählen oder eine ausreichende Rate eingeben.' : !f.first.value ? 'Bitte das Datum der ersten Rate eintragen.' : '');
+    if (err) { $('#result').className = 'note warn'; $('#result').textContent = err; $('#result').scrollIntoView({ block: 'center' }); return; }
+    const now = Date.now(), plan = { rate: Math.min(rate, sim.total), first: f.first.value, created: now, ...c, base: total, costId: sim.costs ? uid() : null };
+    const entries = sim.costs ? [...clean.entries, { id: plan.costId, type: 'cost', amount: sim.costs, interest: sim.interest, date: isoToday(), created: now }] : clean.entries;
+    try { await db.saveDebt({ ...clean, entries, plan, updated: now }); } catch { return toast('Speichern fehlgeschlagen.'); }
     await reload(); toast('Ratenplan gespeichert'); history.back();
   };
 }
@@ -459,7 +488,8 @@ const isDate = (x) => /^\d{4}-\d\d-\d\d$/.test(x);
 export function validBackup(b) {
   return b?.app === 'schulden-ueberblick' && b.version === 1 && Array.isArray(b.debts) && Array.isArray(b.photos)
     && b.debts.every((d) => validId(d.id) && typeof d.creditor === 'string' && Number.isFinite(d.updated) && (!d.due || isDate(d.due))
-      && (!d.plan || (Number.isInteger(d.plan.rate) && d.plan.rate > 0 && isDate(d.plan.first) && Number.isFinite(d.plan.created))) && Array.isArray(d.entries) && d.entries.length
+      && (!d.plan || (Number.isInteger(d.plan.rate) && d.plan.rate > 0 && isDate(d.plan.first) && Number.isFinite(d.plan.created)
+        && (!d.plan.costId || (validId(d.plan.costId) && [d.plan.percent, d.plan.fee, d.plan.perRate, d.plan.base].every(Number.isFinite))))) && Array.isArray(d.entries) && d.entries.length
       && d.entries.every((e) => validId(e.id) && Number.isFinite(e.amount) && isDate(e.date) && (e.photos || []).every(validId)))
     && b.photos.every((p) => validId(p.id) && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.data));
 }

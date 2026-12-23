@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { parseLetter, findMatch, toCents } from '../www/js/parse.js';
-import { summary, totals, addMonths, rateFor, schedule, planStatus } from '../www/js/model.js';
+import { summary, totals, addMonths, rateFor, schedule, planStatus, simulate, legalRate, settle } from '../www/js/model.js';
 import { letters } from './letters.mjs';
 for (const l of letters) test('Brief: ' + l.name, () => {
   const p = parseLetter(l.text, '2026-12-23');
@@ -29,4 +29,22 @@ test('Ratenplan folgt den Zahlungen', () => {
   d.entries.push(...[6, 7, 8].map((created) => ({ type: 'payment', amount: 3000, date: '2027-02-01', created })));
   p = planStatus(d); assert.deepEqual([p.count, p.left, p.next, p.end, p.amount], [3, 1, '2027-04-30', '2027-04-30', 1000]);
   d.entries.push({ type: 'payment', amount: 1000, date: '2027-04-30', created: 9 }); assert.equal(planStatus(d), null);
+});
+test('Zinsen und Gebühren', () => {
+  assert.equal(legalRate('2026-12-31').percent, 6.52); assert.equal(legalRate('2027-01-01').percent, 7.02); assert.equal(legalRate('2027-09-01').percent, 7.02);
+  // Vergleich mit der Annuitätenformel: 1.200 €, 12 Monate, 7,02 %
+  const i = 0.0702 / 12, formula = 120000 * i / (1 - (1 + i) ** -12), r = rateFor(120000, 12, { percent: 7.02 });
+  assert.ok(Math.abs(r - formula) <= 1.5, `${r} / ${formula}`);
+  for (const c of [{}, { percent: 7.02 }, { fee: 2500, perRate: 150 }, { percent: 12.5, fee: 5000, perRate: 300 }]) for (const n of [1, 3, 12, 60, 120]) {
+    const rate = rateFor(98765, n, c), s = simulate(98765, rate, c);
+    assert.ok(s.months <= n); assert.equal(rate * (s.months - 1) + s.last, s.total); assert.ok(!simulate(98765, rate - 1, c, n) || rate === Math.ceil(98765 / n));
+  }
+  assert.equal(simulate(100000, 500, { percent: 7.02 }), null, 'Rate deckt die Zinsen nicht');
+});
+test('Plan mit Kosten endet auf null und lässt sich sauber beenden', () => {
+  const c = { percent: 7.02, fee: 2000, perRate: 100 }, rate = rateFor(120000, 12, c), s = simulate(120000, rate, c);
+  const d = { plan: { rate, first: '2027-01-01', created: 5, ...c, base: 120000, costId: 'k' }, entries: [{ id: 'a', type: 'letter', amount: 120000, date: '2026-12-01', created: 1 }, { id: 'k', type: 'cost', amount: s.costs, date: '2026-12-23', created: 5 }] };
+  assert.equal(summary(settle(d)).balance, 120000); assert.equal(planStatus(d).left, s.months);
+  let n = 0; while (planStatus(d)) { d.entries.push({ type: 'payment', amount: planStatus(d).amount, date: '2027-01-01', created: 10 + n++ }); if (n === 3) { const b = summary(settle(d)).balance; assert.ok(b > 120000 - 3 * rate && b < summary(d).balance); } }
+  assert.equal(n, s.months); assert.equal(summary(d).balance, 0);
 });
