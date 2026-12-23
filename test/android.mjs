@@ -33,8 +33,11 @@ if (!newApk) {
   // Zehn Kaltstarts: Die App muss jedes Mal stehen bleiben
   for (let i = 1; i <= 10; i++) {
     sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(3000);
-    const crash = adb('logcat', '-b', 'crash', '-d').toString().trim();
-    if (crash || !sh(`pidof ${PKG} || true`) || !focus().includes(PKG)) { console.log(`FEHLER beim ${i}. Start\n${crash.slice(0, 3000)}\n${focus()}`); process.exit(1); }
+    const crash = adb('logcat', '-b', 'crash', '-d').toString().trim(), pid = sh(`pidof ${PKG} || true`).toString().trim();
+    if (crash || !pid || !focus().includes(PKG)) {
+      const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => l.includes(PKG) || /lmkd|lowmemorykiller|AndroidRuntime|chromium|Capacitor|am_kill|am_proc_died|wm_finish|wm_destroy|WebViewFactory/i.test(l));
+      console.log(`FEHLER beim ${i}. Start, Prozess: ${pid || 'keiner'}\n${crash.slice(0, 3000)}\n${focus()}\n${log.slice(-90).map((l) => l.slice(0, 260)).join('\n')}`); process.exit(1);
+    }
   }
   ok('Zehn Kaltstarts ohne Absturz');
   for (let run = 1; ; run++) {
