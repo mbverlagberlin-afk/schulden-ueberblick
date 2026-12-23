@@ -1,7 +1,7 @@
 // Test auf einem Android-Emulator: node test/android.mjs <alte.apk> <neue.apk>
 // Prüft Kamera, Auslesen, Zurück-Taste, Speichern nach Neustart und das Selbst-Update.
 import { execFileSync } from 'node:child_process'; import { createServer } from 'node:http'; import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'; import assert from 'node:assert/strict'; import { chromium } from 'playwright';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'; import assert from 'node:assert/strict'; import { _android } from 'playwright';
 const [oldApk, newApk] = process.argv.slice(2), PKG = 'de.onemultimedia.schulden', out = 'test/out'; mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7 }); const sh = (c) => adb('shell', c).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,15 +14,13 @@ function tapOn(re) { // tippt ein Element der Android-Oberfläche an
   const n = [...xml.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((x) => re.test(x)); if (!n) return false;
   const [, a, b, c, d] = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).map(Number); sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`); return true;
 }
-let browser;
+let device;
 async function attach() {
-  await browser?.close().catch(() => {});
+  await device?.close().catch(() => {});
+  [device] = await _android.devices(); device.setDefaultTimeout(60000);
   sh(`am start -n ${PKG}/.MainActivity`);
-  return until('App startet', async () => {
-    const pid = sh(`pidof ${PKG}`); adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
-    browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 10000 });
-    const p = browser.contexts()[0].pages()[0]; await p.waitForSelector('[data-cam]', { timeout: 10000 }); return p;
-  }, 90000);
+  const view = await device.webView({ pkg: PKG }); const p = await view.page();
+  await p.waitForSelector('[data-cam]'); return p;
 }
 const ok = (t) => console.log('ok  ' + t);
 
@@ -76,5 +74,5 @@ try {
   ok('Update auf 1.0.1 installiert'); await sleep(3000);
   p = await attach(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
   console.log('ALLES OK');
-} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => / E AndroidRuntime|Capacitor|Updater|chromium/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
-finally { await browser?.close().catch(() => {}); srv.close(); process.exit(); }
+} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => /E AndroidRuntime|F DEBUG|F libc|Capacitor|W Updater|chromium|schulden.* died|Killing.*schulden/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
+finally { await device?.close().catch(() => {}); srv.close(); process.exit(); }
