@@ -27,19 +27,26 @@ const ok = (t) => console.log('ok  ' + t);
 
 setTimeout(() => { console.log('FEHLER Zeitlimit von 6 Minuten erreicht'); process.exit(1); }, 36e4);
 if (!newApk) {
-  try { adb('uninstall', PKG); } catch { /* war nicht installiert */ }
-  adb('install', oldApk);
-  adb('logcat', '-b', 'all', '-c');
-  // Zehn Kaltstarts: Die App muss jedes Mal stehen bleiben
-  for (let i = 1; i <= 10; i++) {
-    sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(3000);
-    const crash = adb('logcat', '-b', 'crash', '-d').toString().trim(), pid = sh(`pidof ${PKG} || true`).toString().trim();
-    if (crash || !pid || !focus().includes(PKG)) {
-      const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => l.includes(PKG) || /lmkd|lowmemorykiller|AndroidRuntime|chromium|Capacitor|am_kill|am_proc_died|wm_finish|wm_destroy|WebViewFactory/i.test(l));
-      console.log(`FEHLER beim ${i}. Start, Prozess: ${pid || 'keiner'}\n${crash.slice(0, 3000)}\n${focus()}\n${log.slice(-90).map((l) => l.slice(0, 260)).join('\n')}`); process.exit(1);
-    }
+  const standing = () => !!sh(`pidof ${PKG} || true`) && focus().includes(PKG);
+  const crashLog = () => adb('logcat', '-b', 'crash', '-d').toString().trim();
+  const report = (what) => {
+    const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => (l.includes(PKG) || /lmkd|lowmemorykiller|AndroidRuntime|am_kill|am_proc_died|wm_finish/i.test(l)) && !/dex2oat|artd/.test(l));
+    console.log(`${what}, Prozess: ${sh(`pidof ${PKG} || true`) || 'keiner'}, ${focus()}\n${crashLog().slice(0, 3000)}\n${log.slice(-60).map((l) => l.slice(0, 260)).join('\n')}`);
+  };
+  // Neu installieren und sofort starten, danach Kaltstarts: Die App muss jedes Mal stehen bleiben
+  let bad = 0;
+  for (let i = 1; i <= 8; i++) {
+    try { adb('uninstall', PKG); } catch { /* war nicht installiert */ }
+    adb('install', oldApk); adb('logcat', '-b', 'all', '-c');
+    sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(4000);
+    if (crashLog() || !standing()) { bad++; report(`FEHLER beim Start nach Installation ${i}`); }
   }
-  ok('Zehn Kaltstarts ohne Absturz');
+  for (let i = 1; i <= 10; i++) {
+    sh(`am force-stop ${PKG}`); adb('logcat', '-b', 'all', '-c'); sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(3000);
+    if (crashLog() || !standing()) { bad++; report(`FEHLER beim Kaltstart ${i}`); }
+  }
+  if (bad) { console.log(`FEHLER ${bad} von 18 Starts`); process.exit(1); }
+  ok('18 Starts ohne Absturz');
   for (let run = 1; ; run++) {
     try { const p = await attach(); await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent())); process.exit(0); }
     catch (e) {
