@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 /**
- * Selbst-Update der Store-Version. Quelle ist immer das neueste GitHub-Release.
+ * Selbst-Update der Store-Version. Quelle ist der Ordner update/ auf der Projektseite.
  * Installiert wird nur, was zur Prüfsumme passt. Android selbst verlangt zusätzlich dieselbe Signatur und eine höhere Version.
  */
 @CapacitorPlugin(name = "Updater")

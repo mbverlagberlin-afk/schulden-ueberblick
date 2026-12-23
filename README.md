@@ -10,21 +10,20 @@ Von [OneBerlinMedia](https://oneberlinmedia.de/app-store/).
 | | OneAppStore (`direct`) | Google Play (`play`) |
 |---|---|---|
 | Kennung | `de.onemultimedia.schulden` | `de.onemultimedia.schulden.play` |
-| Datei | APK aus dem GitHub-Release | AAB aus dem Build „google-play“ |
+| Datei | APK aus `update/` | AAB aus `./gradlew bundlePlayRelease` |
 | Updates | App prüft täglich und aktualisiert sich selbst | macht Google Play |
 
 ## Neue Version veröffentlichen
 
 1. `version` in `package.json` erhöhen und oben in `CHANGELOG.md` einen Abschnitt mit derselben Nummer schreiben.
-2. Actions → Android-App → Run workflow → „Diese Version veröffentlichen“.
+2. `scripts/veroeffentlichen.sh` baut und signiert die APK und legt sie in `update/` ab. Danach committen und pushen.
 
-Vor der Veröffentlichung läuft ein Test auf Android: Kamera, Auslesen, Zurück-Taste, Teilen und Selbst-Update. Schlägt etwas fehl, erscheint kein Release.
-Download-Adresse für den Store, immer die neueste Version:
-`https://github.com/mbverlagberlin-afk/schulden-ueberblick/releases/latest/download/OneSaldo.apk`
+GitHub prüft Signatur und Prüfsumme und stellt das Update online. Installierte Apps finden es bei der nächsten Suche.
+Download-Adresse für den Store, immer die neueste Version: https://mbverlagberlin-afk.github.io/schulden-ueberblick/update/OneSaldo.apk
 
 ## Signaturschlüssel
 
-Liegt nur in den Repository-Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` und als Sicherung beim Unternehmen, nie im Repository.
+Liegt nur beim Unternehmen (`signatur/` neben dem Projektordner), nie im Repository.
 Ohne genau diesen Schlüssel lassen sich installierte Apps nicht mehr aktualisieren. `android/signatur.sha256` ist sein öffentlicher Fingerabdruck.
 
 ## Entwickeln

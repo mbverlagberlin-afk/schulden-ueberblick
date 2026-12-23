@@ -5,3 +5,4 @@ test/out/
 keystore.properties
 *.apk
 *.aab
+!update/*.apk

@@ -31,7 +31,7 @@ android {
         direct {
             dimension 'dist'
             // Nur für Tests per -PupdateUrl=... umstellbar
-            buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: 'https://github.com/mbverlagberlin-afk/schulden-ueberblick/releases/latest/download/'}\""
+            buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: 'https://mbverlagberlin-afk.github.io/schulden-ueberblick/update/'}\""
         }
         // Google Play: Updates macht Google, Selbst-Update ist dort verboten
         play { dimension 'dist'; applicationIdSuffix '.play' }

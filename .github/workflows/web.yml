@@ -1,6 +1,7 @@
-# Web-Version, nur auf Knopfdruck. Schwerpunkt ist die Android-App.
+# Stellt Web-Version und Android-Update online. Prüft vorher Signatur und Prüfsumme.
 name: Web-Version
 on:
+  push: { branches: [main], paths: ["update/**"] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages }
@@ -13,6 +14,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm test
+      - name: Update prüfen und bereitlegen
+        run: |
+          APK=update/$(node -p "require('./update/version.json').apk")
+          [ "$(sha256sum "$APK" | cut -d' ' -f1)" = "$(node -p "require('./update/version.json').sha256")" ]
+          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -q "SHA-256 digest: $(cat android/signatur.sha256)"
+          cp -r update www/update
+          cp "$APK" www/update/OneSaldo.apk
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: www }

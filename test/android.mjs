@@ -2,7 +2,7 @@
 // Prüft Kamera, Auslesen, Zurück-Taste, Speichern nach Neustart und das Selbst-Update.
 import { execFileSync } from 'node:child_process'; import { createServer } from 'node:http'; import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'; import assert from 'node:assert/strict'; import { _android } from 'playwright';
-const [oldApk, newApk] = process.argv.slice(2), PKG = 'de.onemultimedia.schulden', out = 'test/out'; mkdirSync(out, { recursive: true });
+const [oldApk, newApk, liveApk] = process.argv.slice(2), PKG = 'de.onemultimedia.schulden', out = 'test/out'; mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7 }); const sh = (c) => adb('shell', c).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, fn, ms = 60000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(700); } throw new Error(`Zeit abgelaufen: ${what} ${last?.message ?? ''}`); }
@@ -73,6 +73,11 @@ try {
   await until('Update installiert', async () => { if (version() === '1.0.1') return true; if (!focus().includes(PKG + '/')) { shot('6-update'); tapOn(/text="(Update|UPDATE|Install|Aktualisieren)"/); } return false; }, 120000);
   ok('Update auf 1.0.1 installiert'); await sleep(3000);
   p = await attach(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
+  // Der echte Update-Server muss erreichbar sein und eine neuere Version anbieten
+  if (liveApk) {
+    await device.close(); device = null; adb('uninstall', PKG); adb('install', liveApk); p = await attach();
+    await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent()));
+  }
   console.log('ALLES OK');
 } catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1'); console.log('Oberfläche:', [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).filter((x) => /clickable="true"/.test(x)).map((x) => (x.match(/ (text|resource-id|content-desc)="[^"]+"/g) || []).join('')).join(' | ').slice(0, 1500)); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => /E AndroidRuntime|F DEBUG|F libc|Capacitor|W Updater|chromium|schulden.* died|Killing.*schulden/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
 finally { await device?.close().catch(() => {}); srv.close(); process.exit(); }

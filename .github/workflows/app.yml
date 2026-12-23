@@ -1,12 +1,9 @@
-# Baut und testet die Android-App. Mit "release" wird die Version aus package.json veröffentlicht:
-# Der OneAppStore und die Update-Funktion der App nehmen immer das neueste Release.
+# Baut und testet die Android-App bei jeder Änderung. Veröffentlicht wird mit scripts/veroeffentlichen.sh
 name: Android-App
 on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
-    inputs:
-      release: { description: Diese Version veröffentlichen, type: boolean, default: false }
 permissions: { contents: read }
 concurrency: { group: "app-${{ github.ref }}" }
 jobs:
@@ -31,6 +28,8 @@ jobs:
             (cd android && ./gradlew -q assembleDirectDebug -PupdateUrl=http://10.0.2.2:8098/)
             cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk test/out/$V.apk
           done
+          (cd android && ./gradlew -q assembleDirectDebug)
+          cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk test/out/live.apk
           printf '# Test\n\n## 1.0.1\n- Testupdate.\n' > CHANGELOG.md
           node scripts/release-info.mjs test/out/1.0.1.apk test/out/version.json
           npm i --no-save playwright
@@ -46,44 +45,8 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
-          script: node test/android.mjs test/out/1.0.0.apk test/out/1.0.1.apk
+          script: node test/android.mjs test/out/1.0.0.apk test/out/1.0.1.apk test/out/live.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: testbilder, path: "test/out/*.*", if-no-files-found: ignore }
 
-  release:
-    needs: test
-    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm ci
-      - name: Signieren und bauen
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEYSTORE_FILE: ${{ runner.temp }}/schulden.jks
-        run: |
-          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Die Secrets KEYSTORE_BASE64 und KEYSTORE_PASSWORD fehlen"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          node scripts/version.mjs && npx cap sync android
-          (cd android && ./gradlew -q assembleDirectRelease bundlePlayRelease)
-          rm "$KEYSTORE_FILE"
-          mkdir aus
-          cp android/app/build/outputs/apk/direct/release/app-direct-release.apk aus/OneSaldo.apk
-          node scripts/release-info.mjs aus/OneSaldo.apk aus/version.json
-          # Nur mit dem richtigen Schlüssel signiert veröffentlichen, sonst scheitern alle Updates
-          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs aus/OneSaldo.apk | grep -q "SHA-256 digest: $(cat android/signatur.sha256)"
-      - uses: actions/upload-artifact@v4
-        with: { name: google-play, path: android/app/build/outputs/bundle/playRelease/app-play-release.aab }
-      - name: Veröffentlichen
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          V=$(node -p "require('./package.json').version")
-          node -p "require('./aus/version.json').notes" > notizen.txt
-          gh release create "v$V" aus/OneSaldo.apk aus/version.json --target "$GITHUB_SHA" --title "OneSaldo $V" --notes-file notizen.txt
