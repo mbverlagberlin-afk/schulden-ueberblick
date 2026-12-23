@@ -1,5 +1,5 @@
 {
-  "name": "OneSaldo", "short_name": "OneSaldo", "lang": "de", "id": "./", "start_url": "./", "scope": "./",
+  "name": "Schuldenblick", "short_name": "Schuldenblick", "lang": "de", "id": "./", "start_url": "./", "scope": "./",
   "description": "Schuldenbriefe fotografieren und den Überblick behalten",
   "display": "standalone", "background_color": "#eef1f4", "theme_color": "#eef1f4",
   "icons": [

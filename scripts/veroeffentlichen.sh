@@ -6,7 +6,7 @@ V=$(node scripts/version.mjs)
 npx cap sync android >/dev/null
 (cd android && ./gradlew "$@" -q assembleDirectRelease)
 mkdir -p update; rm -f update/*.apk update/version.json
-cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "update/OneSaldo-$V.apk"
-"$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "update/OneSaldo-$V.apk" 2>/dev/null | grep -q "SHA-256 digest: $(cat android/signatur.sha256)" || { echo "Falscher Signaturschlüssel"; exit 1; }
-node scripts/release-info.mjs "update/OneSaldo-$V.apk" update/version.json
-echo "OneSaldo $V liegt in update/"
+cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "update/Schuldenblick-$V.apk"
+"$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "update/Schuldenblick-$V.apk" 2>/dev/null | grep -q "SHA-256 digest: $(cat android/signatur.sha256)" || { echo "Falscher Signaturschlüssel"; exit 1; }
+node scripts/release-info.mjs "update/Schuldenblick-$V.apk" update/version.json
+echo "Schuldenblick $V liegt in update/"

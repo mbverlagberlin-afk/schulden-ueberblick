@@ -20,7 +20,8 @@ jobs:
           [ "$(sha256sum "$APK" | cut -d' ' -f1)" = "$(node -p "require('./update/version.json').sha256")" ]
           $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -q "SHA-256 digest: $(cat android/signatur.sha256)"
           cp -r update www/update
-          cp "$APK" www/update/OneSaldo.apk
+          cp "$APK" www/update/Schuldenblick.apk
+          cp "$APK" www/update/OneSaldo.apk # alter Link
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: www }
