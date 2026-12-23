@@ -76,5 +76,5 @@ try {
   ok('Update auf 1.0.1 installiert'); await sleep(3000);
   p = await attach(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
   console.log('ALLES OK');
-} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); writeFileSync(`${out}/logcat.txt`, adb('logcat', '-d', '-t', '1500')); } catch { /* egal */ } process.exitCode = 1; }
+} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => / E AndroidRuntime|Capacitor|Updater|chromium/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
 finally { await browser?.close().catch(() => {}); srv.close(); process.exit(); }
