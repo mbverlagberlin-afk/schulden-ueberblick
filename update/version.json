@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
-  "versionCode": 10400,
-  "apk": "OneSaldo-1.4.0.apk",
-  "size": 6395076,
-  "sha256": "62d26a9bace4c7931b4d717936634246cb3d851de18c6679de1bc9615ec57313",
-  "notes": "Ratenpläne rechnen auf Wunsch Zinsen und Gebühren mit ein, auch mit dem aktuellen gesetzlichen Zinssatz. Übliche Höchstbeträge für Inkassokosten werden automatisch nach dem Gesetz berechnet."
+  "version": "1.5.0",
+  "versionCode": 10500,
+  "apk": "Schuldenblick-1.5.0.apk",
+  "size": 6395036,
+  "sha256": "cf251c376be4522dda3f20c5c15fa903a40d2be6f5895c801f7033310b139927",
+  "notes": "Neuer Name: Aus OneSaldo wird Schuldenblick. Ihre Daten bleiben erhalten."
 }
