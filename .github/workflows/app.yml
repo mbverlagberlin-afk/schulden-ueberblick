@@ -9,7 +9,7 @@ concurrency: { group: "app-${{ github.ref }}" }
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,7 +45,9 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
-          script: node test/android.mjs test/out/1.0.0.apk test/out/1.0.1.apk test/out/live.apk
+          script: |
+            node test/android.mjs test/out/1.0.0.apk test/out/1.0.1.apk
+            node test/android.mjs test/out/live.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: testbilder, path: "test/out/*.*", if-no-files-found: ignore }
