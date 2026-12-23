@@ -38,7 +38,7 @@ try {
   await until('Update-Hinweis', () => p.locator('[data-update]').isVisible()); ok('Update wird beim Start gemeldet');
 
   // Kamera: echte Kamera-App öffnen, auslösen, übernehmen
-  await p.locator('[data-cam]').tap();
+  await p.locator('[data-cam]').click();
   await until('Kamera-App', () => /camera/i.test(focus()), 30000); ok('Kamera öffnet sich'); await sleep(4000);
   await until('Foto übernommen', async () => {
     if (await p.locator('#read').isVisible().catch(() => false)) return true;
@@ -51,28 +51,28 @@ try {
 
   // Auslesen
   await p.setInputFiles('#gal', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: readFileSync('test/brief-inkasso.jpg') });
-  await p.locator('#read').tap(); await p.waitForSelector('#f', { timeout: 180000 });
+  await p.locator('#read').click(); await p.waitForSelector('#f', { timeout: 180000 });
   assert.equal(await p.inputValue('[name=amount]'), '249,89'); assert.equal(await p.inputValue('[name=creditor]'), 'Vodafone'); assert.equal(await p.inputValue('[name=ref]'), '26/4471-0983');
   shot('3-pruefen'); ok('Brief richtig ausgelesen');
-  await p.locator('button[type=submit]').tap(); await p.waitForSelector('.hist'); await sleep(1000); shot('4-gespeichert');
+  await p.locator('button[type=submit]').click(); await p.waitForSelector('.hist'); await sleep(1000); shot('4-gespeichert');
   sh('input keyevent 4'); await until('Übersicht', () => p.locator('.item').isVisible());
   sh('input keyevent 4'); await until('App im Hintergrund', () => !focus().includes(PKG)); ok('Zurück-Taste auf der Startseite verlässt die App');
   sh(`am force-stop ${PKG}`); p = await attach(); await p.waitForSelector('.item'); ok('Daten sind nach Neustart noch da');
 
   // Teilen
-  await p.locator('[data-go="/mehr"]').tap(); await p.locator('[data-exp]').tap();
+  await p.locator('[data-go="/mehr"]').click(); await p.locator('[data-exp]').click();
   await until('Teilen-Fenster', () => /chooser|resolver|intentresolver/i.test(focus()), 30000); shot('5-teilen'); ok('Sicherung lässt sich teilen');
   sh('input keyevent 4'); await until('zurück in der App', () => focus().includes(PKG)); 
 
   // Update mit falscher Prüfsumme muss scheitern
   sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`);
-  goodHash = false; await p.locator('[data-check]').tap(); await p.locator('dialog [value=yes]').tap();
+  goodHash = false; await p.locator('[data-check]').click(); await p.locator('dialog [value=yes]').click();
   await until('Ablehnung', async () => /nicht geklappt/.test(await p.textContent('#toast'))); assert.equal(version(), '1.0.0'); ok('Verfälschtes Update wird abgelehnt');
   // Richtiges Update
-  goodHash = true; await p.locator('[data-check]').tap(); await p.locator('dialog [value=yes]').tap();
+  goodHash = true; await p.locator('[data-check]').click(); await p.locator('dialog [value=yes]').click();
   await until('Update installiert', async () => { if (version() === '1.0.1') return true; if (!focus().includes(PKG + '/')) { shot('6-update'); tapOn(/text="(Update|UPDATE|Install|Aktualisieren)"/); } return false; }, 120000);
   ok('Update auf 1.0.1 installiert'); await sleep(3000);
   p = await attach(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
   console.log('ALLES OK');
-} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => /E AndroidRuntime|F DEBUG|F libc|Capacitor|W Updater|chromium|schulden.* died|Killing.*schulden/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
+} catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1'); console.log('Oberfläche:', [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).filter((x) => /clickable="true"/.test(x)).map((x) => (x.match(/ (text|resource-id|content-desc)="[^"]+"/g) || []).join('')).join(' | ').slice(0, 1500)); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => /E AndroidRuntime|F DEBUG|F libc|Capacitor|W Updater|chromium|schulden.* died|Killing.*schulden/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
 finally { await device?.close().catch(() => {}); srv.close(); process.exit(); }
