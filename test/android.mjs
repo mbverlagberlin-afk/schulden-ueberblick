@@ -29,8 +29,17 @@ setTimeout(() => { console.log('FEHLER Zeitlimit von 6 Minuten erreicht'); proce
 if (!newApk) {
   try { adb('uninstall', PKG); } catch { /* war nicht installiert */ }
   adb('install', oldApk);
-  try { const p = await attach(); await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent())); process.exit(0); }
-  catch (e) { console.log('FEHLER', e.message); process.exit(1); }
+  adb('logcat', '-b', 'all', '-c');
+  for (let run = 1; ; run++) {
+    try { const p = await attach(); await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent())); process.exit(0); }
+    catch (e) {
+      const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => l.includes(PKG) && /died|kill|crash|FATAL|force.?stop|am_proc/i.test(l) || /AndroidRuntime.*(FATAL|Exception)|F DEBUG|F libc/.test(l));
+      const crashed = adb('logcat', '-b', 'crash', '-d').toString().trim();
+      console.log(`Versuch ${run}: ${e.message.split('\n')[0]}\n${log.slice(-25).join('\n')}\nAbsturzprotokoll: ${crashed.slice(0, 3000) || 'leer'}`);
+      if (crashed || run === 2) { console.log('FEHLER'); process.exit(1); }
+      device = null; await sleep(5000);
+    }
+  }
 }
 
 let goodHash = true;
