@@ -26,7 +26,9 @@ async function attach() {
 const ok = (t) => console.log('ok  ' + t);
 
 setTimeout(() => { console.log('FEHLER Zeitlimit von 6 Minuten erreicht'); process.exit(1); }, 36e4);
-sh('settings put global verifier_verify_adb_installs 0'); // sonst wartet die Installation auf die Play-Dienste
+// Die Play-Dienste starten im frischen Emulator mehrmals neu. Android beendet dann jede App, deren WebView gerade
+// eine Schrift von ihnen geladen hat. Das kann die App nicht verhindern, für den Test bleiben sie deshalb aus.
+sh('settings put global verifier_verify_adb_installs 0'); sh('pm disable-user --user 0 com.google.android.gms');
 if (!newApk) {
   const standing = () => !!sh(`pidof ${PKG} || true`) && focus().includes(PKG);
   const crashLog = () => adb('logcat', '-b', 'crash', '-d').toString().split('\n').filter((l) => l.includes(PKG)).join('\n');
@@ -34,11 +36,6 @@ if (!newApk) {
     const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => (l.includes(PKG) || /lmkd|lowmemorykiller|AndroidRuntime|am_kill|am_proc_died|wm_finish/i.test(l)) && !/dex2oat|artd/.test(l));
     console.log(`${what}, Prozess: ${sh(`pidof ${PKG} || true`) || 'keiner'}, ${focus()}\n${crashLog().slice(0, 3000)}\n${log.slice(-60).map((l) => l.slice(0, 260)).join('\n')}`);
   };
-  // Bekannt und nicht abschaltbar: Die Android-WebView hält eine Verbindung zum Schriftdienst der Google-Play-Dienste.
-  // Beenden die sich, beendet Android die App mit. Nur dieser Grund gilt nicht als Fehler der App.
-  let known = 0;
-  const byPlay = () => { const k = adb('logcat', '-b', 'events', '-d').toString().split('\n').filter((l) => l.includes('am_kill') && l.includes(`,${PKG},`)); return k.length > 0 && !crashLog() && k.every((l) => l.includes('depends on provider com.google.android.gms/.fonts.provider.FontsProvider')); };
-  const failed = (what) => { if (byPlay()) { known++; console.log(`Hinweis: ${what}, Play-Dienste haben sich beendet`); } else { bad++; report(`FEHLER beim ${what}`); } };
   // Neu installieren und sofort starten, danach Kaltstarts: Die App muss jedes Mal stehen bleiben
   let bad = 0;
   for (let i = 1; i <= 8; i++) {
@@ -46,14 +43,14 @@ if (!newApk) {
     adb('install', oldApk); adb('logcat', '-b', 'all', '-c');
     sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(2000);
     await sleep(3000);
-    if (crashLog() || !standing()) failed(`Start nach Installation ${i}`);
+    if (crashLog() || !standing()) { bad++; report(`FEHLER beim Start nach Installation ${i}`); }
   }
   for (let i = 1; i <= 10; i++) {
     sh(`am force-stop ${PKG}`); adb('logcat', '-b', 'all', '-c'); sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(3000);
-    if (crashLog() || !standing()) failed(`Kaltstart ${i}`);
+    if (crashLog() || !standing()) { bad++; report(`FEHLER beim Kaltstart ${i}`); }
   }
-  if (bad || known > 3) { console.log(`FEHLER ${bad} von 18 Starts`); process.exit(1); }
-  ok(`18 Starts ohne Absturz der App, davon ${known} durch Play-Dienste beendet`);
+  if (bad) { console.log(`FEHLER ${bad} von 18 Starts`); process.exit(1); }
+  ok('18 Starts ohne Absturz');
   for (let run = 1; ; run++) {
     try { const p = await attach(); await p.locator('[data-update]').waitFor({ timeout: 60000 }); ok('Echter Update-Server antwortet: ' + (await p.locator('.note b').textContent())); process.exit(0); }
     catch (e) {
