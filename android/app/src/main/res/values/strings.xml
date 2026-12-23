@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Schuldenüberblick</string>
-    <string name="title_activity_main">Schuldenüberblick</string>
+    <string name="app_name">OneSaldo</string>
+    <string name="title_activity_main">OneSaldo</string>
     <string name="package_name">de.onemultimedia.schulden</string>
     <string name="custom_url_scheme">de.onemultimedia.schulden</string>
 </resources>

@@ -58,7 +58,7 @@ function home() {
   open.sort(cmp);
   const court = open.filter((d) => ['mahnbescheid', 'vollstreckung'].includes(d.kind) && daysBetween(d.entries.reduce((m, e) => (e.date > m ? e.date : m), ''), isoToday()) <= 21);
   app.innerHTML = `
-    <div class="bar"><h1>Schuldenüberblick</h1><button class="plain" data-go="/mehr">Mehr</button></div>
+    <div class="bar"><img class="logo" src="icons/icon-192.png" alt=""><h1 class="brand">One<span>Saldo</span></h1><button class="plain" data-go="/mehr">Mehr</button></div>
     ${updateNote()}
     ${debts.length ? `
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
@@ -367,7 +367,7 @@ function more() {
     <div class="row"><button data-exp ${debts.length ? '' : 'disabled'}>Sicherung erstellen</button><button data-imp>Sicherung einspielen</button></div>
     <h2>Kostenlose Hilfe</h2><p>Schuldnerberatung gibt es kostenlos bei Caritas, Diakonie, AWO, Verbraucherzentralen und vielen Städten. Bei Post vom Gericht oder Gerichtsvollzieher sollten Sie sich sofort melden.</p>
     ${updater ? `<h2>Updates</h2><label class="tick"><input type="checkbox" id="auto" ${localStorage.getItem('autoUpdate') === 'off' ? '' : 'checked'}>Täglich nach Updates suchen</label><button data-check style="width:100%">Jetzt nach Updates suchen</button>` : ''}
-    <h2>Über die App</h2><p>Schuldenüberblick ${esc(VERSION)} von OneBerlinMedia</p>
+    <h2>Über die App</h2><p>OneSaldo ${esc(VERSION)} von OneBerlinMedia</p>
     <div class="row"><button data-go="/datenschutz">Datenschutz</button><button data-imprint>Impressum</button></div>
     <p class="soft small">Die App ist ein Hilfsmittel und keine Rechtsberatung. Automatisch erkannte Angaben können falsch sein, es gilt immer der Brief.</p>`;
   onClick('[data-manual]', manual);

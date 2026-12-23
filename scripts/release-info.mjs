@@ -7,4 +7,4 @@ const [a, b, c] = version.split('.').map(Number);
 const [head, ...rest] = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m)[1].split('\n');
 if (head.trim() !== version) throw new Error(`CHANGELOG.md beginnt mit ${head.trim()}, package.json steht auf ${version}`);
 const notes = rest.map((l) => l.replace(/^- /, '').trim()).filter(Boolean).join(' ');
-writeFileSync(out, JSON.stringify({ version, versionCode: a * 10000 + b * 100 + c, apk: 'Schuldenueberblick.apk', size: statSync(apk).size, sha256: createHash('sha256').update(readFileSync(apk)).digest('hex'), notes }, null, 2));
+writeFileSync(out, JSON.stringify({ version, versionCode: a * 10000 + b * 100 + c, apk: 'OneSaldo.apk', size: statSync(apk).size, sha256: createHash('sha256').update(readFileSync(apk)).digest('hex'), notes }, null, 2));

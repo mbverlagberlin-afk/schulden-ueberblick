@@ -1,4 +1,4 @@
-# Schuldenüberblick
+# OneSaldo
 
 Schuldenbriefe mit der Handykamera erfassen und sehen, wie viel bei wem offen ist und von wann der Stand ist.
 Texterkennung und Daten bleiben auf dem Gerät. Es gibt keinen Server und kein Konto.
@@ -20,7 +20,7 @@ Von [OneBerlinMedia](https://oneberlinmedia.de/app-store/).
 
 Vor der Veröffentlichung läuft ein Test auf Android: Kamera, Auslesen, Zurück-Taste, Teilen und Selbst-Update. Schlägt etwas fehl, erscheint kein Release.
 Download-Adresse für den Store, immer die neueste Version:
-`https://github.com/mbverlagberlin-afk/schulden-ueberblick/releases/latest/download/Schuldenueberblick.apk`
+`https://github.com/mbverlagberlin-afk/schulden-ueberblick/releases/latest/download/OneSaldo.apk`
 
 ## Signaturschlüssel
 

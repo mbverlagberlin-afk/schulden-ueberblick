@@ -75,10 +75,10 @@ jobs:
           (cd android && ./gradlew -q assembleDirectRelease bundlePlayRelease)
           rm "$KEYSTORE_FILE"
           mkdir aus
-          cp android/app/build/outputs/apk/direct/release/app-direct-release.apk aus/Schuldenueberblick.apk
-          node scripts/release-info.mjs aus/Schuldenueberblick.apk aus/version.json
+          cp android/app/build/outputs/apk/direct/release/app-direct-release.apk aus/OneSaldo.apk
+          node scripts/release-info.mjs aus/OneSaldo.apk aus/version.json
           # Nur mit dem richtigen Schlüssel signiert veröffentlichen, sonst scheitern alle Updates
-          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs aus/Schuldenueberblick.apk | grep -q "SHA-256 digest: $(cat android/signatur.sha256)"
+          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs aus/OneSaldo.apk | grep -q "SHA-256 digest: $(cat android/signatur.sha256)"
       - uses: actions/upload-artifact@v4
         with: { name: google-play, path: android/app/build/outputs/bundle/playRelease/app-play-release.aab }
       - name: Veröffentlichen
@@ -86,4 +86,4 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           node -p "require('./aus/version.json').notes" > notizen.txt
-          gh release create "v$V" aus/Schuldenueberblick.apk aus/version.json --target "$GITHUB_SHA" --title "Schuldenüberblick $V" --notes-file notizen.txt
+          gh release create "v$V" aus/OneSaldo.apk aus/version.json --target "$GITHUB_SHA" --title "OneSaldo $V" --notes-file notizen.txt
