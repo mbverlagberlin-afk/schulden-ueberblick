@@ -68,13 +68,12 @@ function home() {
         ${[['amount', 'Höchster Betrag'], ['due', 'Nächste Frist'], ['age', 'Ältester Stand'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <ul class="list">${open.map(item).join('')}</ul>` : '<div class="note ok">Alle eingetragenen Schulden sind erledigt.</div>'}
       ${done.length ? `<details><summary>Erledigt (${done.length})</summary><ul class="list done">${done.map(item).join('')}</ul></details>` : ''}`
-    : `<div class="sum"><strong>Noch keine Briefe</strong></div>
-      <p>Fotografieren Sie einen Brief. Die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus, und Sie prüfen die Angaben vor dem Speichern.</p>
-      <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>
-      <button class="plain" data-manual style="margin-left:-1rem">Ohne Foto eintragen</button>`}
-    <div class="foot"><div><button data-gal>Bild wählen</button><button class="main" data-cam>Brief fotografieren</button></div></div>`;
+    : `<div class="sum"><strong>Noch nichts eingetragen</strong></div>
+      <p>Fotografieren Sie einen Brief, und die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus. Oder tragen Sie alles von Hand ein.</p>
+      <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>`}
+    <div class="foot three"><div><button class="main" data-cam>Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>`;
   $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
-  onClick('[data-manual]', manual);
+  onClick('[data-manual]', () => manual());
   onClick('[data-update]', installUpdate);
   wirePick(null);
 }
@@ -85,7 +84,10 @@ function wirePick(debtId, keep) {
   onClick('[data-cam]', () => start('#cam'));
   onClick('[data-gal]', () => start('#gal'));
 }
-function manual() { draft = { pages: [], text: '', p: { creditor: '', via: '', ref: '', kind: 'sonstiges', date: isoToday(), amounts: [], amountSure: true }, manual: true }; go('/pruefen'); }
+function manual(d) {
+  draft = { pages: [], text: '', manual: true, debtId: d?.id, p: { creditor: d?.creditor || '', via: d?.via || '', ref: d?.ref || '', kind: d?.kind || 'rechnung', date: isoToday(), due: null, amount: null, amounts: [], amountSure: true } };
+  go('/pruefen');
+}
 
 // ---------- Fotos ----------
 async function addFiles(files) {
@@ -150,8 +152,11 @@ function review() {
   const match = forced ? { id: forced.id, sure: true } : draft.manual ? null : findMatch(p, text, debts);
   // Gleicher Name allein reicht nicht zum Zusammenlegen: dann wählt der Mensch.
   let target = match?.sure ? match.id : '';
-  const m = match && byId(match.id);
+  let m = match && byId(match.id);
   const empty = !draft.manual && !p.creditor && !p.amount;
+  const amountField = `<label class="amount">Offener Gesamtbetrag in Euro<input name="amount" inputmode="decimal" autocomplete="off" value="${plain(p.amount)}" class="${!draft.manual && !p.amountSure ? 'check' : ''}"></label>
+      ${p.amounts.length > 1 ? `<p class="small soft" style="margin-top:-.6rem">Beträge im Brief, zum Übernehmen antippen:</p><div class="chips" style="margin-top:.4rem">${p.amounts.map((a) => `<button type="button" class="num" data-amt="${a}" aria-pressed="${a === p.amount}">${euro(a)}</button>`).join('')}</div>` : ''}`;
+  const creditorField = `<label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(p.creditor || (forced ? forced.creditor : ''))}" class="${!draft.manual && !p.creditor && !forced ? 'check' : ''}"><span class="hint">Bei wem die Schuld entstanden ist</span></label>`;
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${draft.manual ? 'Schuld eintragen' : 'Angaben prüfen'}</h1></div>
     ${draft.pages.length ? `<div class="thumbs">${draft.pages.map((x, i) => `<button data-show="${i}" aria-label="Seite ${i + 1} ansehen"><img src="${x.url}" alt=""></button>`).join('')}</div>` : ''}
@@ -160,15 +165,13 @@ function review() {
     <form id="f" novalidate>
       ${debts.length ? `<label>Gehört zu<select name="target"><option value="">Neue Schuld</option>${debts.map((d) => `<option value="${d.id}" ${d.id === target ? 'selected' : ''}>${esc(d.creditor)}${d.via ? ' über ' + esc(d.via) : ''}, ${euro(summary(d).open)}</option>`).join('')}</select>
         <span class="hint" id="thint"></span></label>` : ''}
-      <label class="amount">Offener Gesamtbetrag in Euro<input name="amount" inputmode="decimal" autocomplete="off" value="${plain(p.amount)}" class="${!draft.manual && !p.amountSure ? 'check' : ''}"></label>
-      ${p.amounts.length > 1 ? `<p class="small soft" style="margin-top:-.6rem">Beträge im Brief, zum Übernehmen antippen:</p><div class="chips" style="margin-top:.4rem">${p.amounts.map((a) => `<button type="button" class="num" data-amt="${a}" aria-pressed="${a === p.amount}">${euro(a)}</button>`).join('')}</div>` : ''}
-      <label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(p.creditor || (forced ? forced.creditor : ''))}" class="${!draft.manual && !p.creditor && !forced ? 'check' : ''}"><span class="hint">Bei wem die Schuld entstanden ist</span></label>
+      ${draft.manual ? creditorField + amountField : amountField + creditorField}
       <label>Inkassobüro oder Anwalt<input name="via" autocomplete="off" value="${esc(p.via)}"><span class="hint">Leer lassen, wenn der Gläubiger selbst schreibt</span></label>
       <div class="two">
-        <label>Datum des Briefs<input type="date" name="date" max="${isoToday()}" value="${p.date || ''}" class="${p.date ? '' : 'check'}"></label>
+        <label>${draft.manual ? 'Stand vom' : 'Datum des Briefs'}<input type="date" name="date" max="${isoToday()}" value="${p.date || ''}" class="${p.date ? '' : 'check'}"></label>
         <label>Zahlungsfrist<input type="date" name="due" value="${p.due || ''}">${p.dueComputed ? '<span class="hint">Aus dem Briefdatum berechnet</span>' : ''}</label>
       </div>
-      <label>Aktenzeichen oder Kundennummer<input name="ref" autocomplete="off" value="${esc(p.ref)}"></label>
+      <label>Aktenzeichen oder Kundennummer${draft.manual ? ' (freiwillig)' : ''}<input name="ref" autocomplete="off" value="${esc(p.ref)}"></label>
       <label>Art des Schreibens<select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === p.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Notiz<textarea name="note"></textarea></label>
       ${text ? `<details><summary>Erkannter Text</summary><pre>${esc(text)}</pre></details>` : ''}
@@ -185,6 +188,8 @@ function review() {
   };
   f.target_ = f.elements.namedItem('target');
   if (f.target_) f.target_.onchange = hint;
+  // Beim Eintippen auf vorhandene Einträge desselben Gläubigers hinweisen
+  if (f.target_ && draft.manual) f.creditor.addEventListener('change', () => { const x = findMatch({ creditor: f.creditor.value, ref: '' }, '', debts); m = x && byId(x.id); hint(); });
   hint();
   onClick('[data-show]', (b) => { const x = draft.pages[b.dataset.show]; showPhoto(x.full || x.url); });
   onClick('[data-amt]', (b) => { f.amount.value = plain(+b.dataset.amt); app.querySelectorAll('[data-amt]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
@@ -194,7 +199,7 @@ function review() {
     if (busy) return;
     const v = Object.fromEntries(new FormData(f)), amount = toCents(v.amount);
     const problem = amount == null ? ['amount', 'Bitte den Betrag eintragen, zum Beispiel 1.234,56.'] : !v.creditor.trim() ? ['creditor', 'Bitte den Gläubiger eintragen.']
-      : !v.date ? ['date', 'Bitte das Datum des Briefs eintragen.'] : v.date > isoToday() ? ['date', 'Das Briefdatum liegt in der Zukunft.'] : null;
+      : !v.date ? ['date', 'Bitte das Datum eintragen.'] : v.date > isoToday() ? ['date', 'Das Datum liegt in der Zukunft.'] : null;
     if (problem) { $('#err').textContent = problem[1]; $('#err').hidden = false; f[problem[0]].classList.add('check'); f[problem[0]].focus(); return; }
     busy = true;
     try { const id = await store(v, amount); draft = null; go('/schuld/' + id, true); toast('Gespeichert'); }
@@ -238,8 +243,9 @@ async function detail(id) {
       ${e.photos?.length ? `<div class="thumbs">${e.photos.map((p, i) => `<button data-photo="${p}" aria-label="Seite ${i + 1} ansehen"></button>`).join('')}</div>` : ''}
       ${d.entries.length > 1 ? `<button class="plain danger small" data-rm="${e.id}" style="margin-left:-1rem">Eintrag löschen</button>` : ''}</li>`).join('')}</ul>
     <p><button class="plain danger" data-del style="margin-left:-1rem">Diese Schuld löschen</button></p>
-    <div class="foot"><div><button data-gal>Bild wählen</button><button class="main" data-cam>Neuer Brief dazu</button></div></div>`;
+    <div class="foot three"><div><button class="main" data-cam>Neuen Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>`;
   wirePick(id);
+  onClick('[data-manual]', () => manual(d));
   onClick('[data-pay]', () => payment(d));
   onClick('[data-edit]', () => edit(d));
   onClick('[data-close]', () => save({ ...d, closed: !d.closed }));
@@ -361,7 +367,6 @@ export function csv(list) {
 function more() {
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Mehr</h1></div>
-    <button data-manual style="width:100%">Schuld ohne Foto eintragen</button>
     <h2>Liste weitergeben</h2><p class="soft">Eine Tabelle für Excel, zum Beispiel für die Schuldnerberatung.</p><button data-csv style="width:100%" ${debts.length ? '' : 'disabled'}>Liste als Tabelle (CSV)</button>
     <h2>Sicherung</h2><p class="soft">Alle Daten liegen nur auf diesem Gerät. Geht es verloren, hilft nur eine Sicherung. Die Datei ist nicht verschlüsselt, bewahren Sie sie gut auf.</p>
     <div class="row"><button data-exp ${debts.length ? '' : 'disabled'}>Sicherung erstellen</button><button data-imp>Sicherung einspielen</button></div>
@@ -370,7 +375,6 @@ function more() {
     <h2>Über die App</h2><p>OneSaldo ${esc(VERSION)} von OneBerlinMedia</p>
     <div class="row"><button data-go="/datenschutz">Datenschutz</button><button data-imprint>Impressum</button></div>
     <p class="soft small">Die App ist ein Hilfsmittel und keine Rechtsberatung. Automatisch erkannte Angaben können falsch sein, es gilt immer der Brief.</p>`;
-  onClick('[data-manual]', manual);
   onClick('[data-check]', () => checkUpdate(true));
   onClick('[data-imprint]', () => open('https://oneberlinmedia.de/impressum/', '_blank', 'noopener'));
   $('#auto')?.addEventListener('change', (e) => localStorage.setItem('autoUpdate', e.target.checked ? 'on' : 'off'));

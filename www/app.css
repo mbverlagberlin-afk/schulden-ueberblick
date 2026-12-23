@@ -91,3 +91,5 @@ a { color: var(--act); }
 .logo { width: 36px; height: 36px; border-radius: 9px; margin-right: .55rem; }
 .brand { font-size: 1.35rem; letter-spacing: -.01em; } .brand span { color: #0b8570; }
 @media (prefers-color-scheme: dark) { .brand span { color: #3fd6bb; } }
+.foot.three > div { flex-wrap: wrap; } .foot.three .main { flex: 1 0 100%; } .foot.three button:not(.main) { flex: 1 1 9rem; min-height: 48px; }
+main:has(.foot.three) { padding-bottom: calc(var(--bot) + 11rem); } main:has(.foot.three) ~ #toast { bottom: calc(var(--bot) + 10.5rem); }

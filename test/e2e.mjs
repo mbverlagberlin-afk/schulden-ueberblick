@@ -42,6 +42,13 @@ try {
   const [c] = await Promise.all([p.waitForEvent('download'), p.click('[data-csv]')]); await c.saveAs(`${out}/liste.csv`); console.log(readFileSync(`${out}/liste.csv`, 'utf8'));
   await p.goto('http://localhost:8099/#/'); await p.click('.item >> nth=0'); await p.click('[data-del]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => document.querySelectorAll('.list .item').length === 4);
   await p.setInputFiles('#imp', `${out}/sicherung.json`); await p.click('dialog [value=yes]'); await p.waitForFunction(() => document.querySelectorAll('.list .item').length === 5);
+  // Von Hand: neue Schuld, Pflichtfelder, Hinweis auf Doppeltes, dann neuer Stand aus der Einzelansicht
+  await p.goto('http://localhost:8099/#/'); await p.click('[data-manual]'); await p.click('button[type=submit]'); await p.waitForSelector('#err:not([hidden])');
+  await p.fill('[name=creditor]', 'telekom'); await p.fill('[name=amount]', '75'); assert.match(await p.textContent('#thint'), /schon einen Eintrag/); await p.screenshot({ path: `${out}/ui-hand.png` });
+  await p.fill('[name=creditor]', 'Zahnarzt Dr. Beispiel'); await p.click('button[type=submit]'); await p.waitForSelector('.hist'); assert.match(await p.textContent('.sum strong'), /75,00/);
+  await p.click('[data-manual]'); await p.waitForSelector('#f'); assert.equal(await p.inputValue('[name=creditor]'), 'Zahnarzt Dr. Beispiel'); await p.fill('[name=amount]', '60,50'); await p.click('button[type=submit]'); await p.waitForFunction(() => /60,50/.test(document.querySelector('.sum strong')?.textContent));
+  assert.equal(await p.locator('.hist li').count(), 2); await p.waitForTimeout(3600); await p.screenshot({ path: `${out}/ui-hand-detail.png` });
+  await p.goto('http://localhost:8099/#/'); await p.waitForFunction(() => document.querySelectorAll('.list .item').length === 6); await p.screenshot({ path: `${out}/ui-start.png` });
   assert.deepEqual(ext, [], 'keine Anfragen an fremde Server');
   await ctx.setOffline(false);
   const st = await ctx.storageState({ indexedDB: true });

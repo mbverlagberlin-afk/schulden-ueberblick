@@ -2,6 +2,9 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.2.0
+- Schulden lassen sich jetzt direkt auf der Startseite von Hand eintragen.
+
 ## 1.1.0
 - Neuer Name OneSaldo und neues Logo.
 
