@@ -38,7 +38,7 @@ if (!newApk) {
   // Beenden die sich, beendet Android die App mit. Nur dieser Grund gilt nicht als Fehler der App.
   let known = 0;
   const byPlay = () => { const k = adb('logcat', '-b', 'events', '-d').toString().split('\n').filter((l) => l.includes('am_kill') && l.includes(`,${PKG},`)); return k.length > 0 && !crashLog() && k.every((l) => l.includes('depends on provider com.google.android.gms/.fonts.provider.FontsProvider')); };
-  const failed = (what) => { if (byPlay()) { known++; console.log(`Hinweis: ${what}, Play-Dienste haben sich beendet`); } else failed(`${what}`); };
+  const failed = (what) => { if (byPlay()) { known++; console.log(`Hinweis: ${what}, Play-Dienste haben sich beendet`); } else { bad++; report(`FEHLER beim ${what}`); } };
   // Neu installieren und sofort starten, danach Kaltstarts: Die App muss jedes Mal stehen bleiben
   let bad = 0;
   for (let i = 1; i <= 8; i++) {
