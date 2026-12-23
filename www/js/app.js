@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { summary, totals, sortEntries, daysBetween } from './model.js';
+import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -58,6 +59,7 @@ function home() {
   const court = open.filter((d) => ['mahnbescheid', 'vollstreckung'].includes(d.kind) && daysBetween(d.entries.reduce((m, e) => (e.date > m ? e.date : m), ''), isoToday()) <= 21);
   app.innerHTML = `
     <div class="bar"><h1>Schuldenüberblick</h1><button class="plain" data-go="/mehr">Mehr</button></div>
+    ${updateNote()}
     ${debts.length ? `
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
         <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span></div>
@@ -73,6 +75,7 @@ function home() {
     <div class="foot"><div><button data-gal>Bild wählen</button><button class="main" data-cam>Brief fotografieren</button></div></div>`;
   $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
   onClick('[data-manual]', manual);
+  onClick('[data-update]', installUpdate);
   wirePick(null);
 }
 
@@ -291,6 +294,53 @@ function edit(d) {
   });
 }
 
+// ---------- Update (nur Version aus dem OneAppStore) ----------
+const updater = cap?.isPluginAvailable?.('Updater') ? (m) => cap.nativePromise('Updater', m, {}) : null;
+let update = null, updating = false;
+async function checkUpdate(manual) {
+  if (!updater || updating) return;
+  if (!manual && (localStorage.getItem('autoUpdate') === 'off' || Date.now() - (+localStorage.getItem('updateCheck') || 0) < 864e5)) return;
+  try {
+    const u = await updater('check');
+    localStorage.setItem('updateCheck', u.newer ? 0 : Date.now());
+    update = u.newer ? u : null;
+    if (update && manual) installUpdate();
+    else if (manual) toast('Sie haben die neueste Version.');
+    else if (update && ['', '#/', '#'].includes(location.hash)) render();
+  } catch { if (manual) toast('Der Update-Server ist nicht erreichbar. Bitte später noch einmal versuchen.'); }
+}
+const updateNote = () => (update ? `<div class="note"><p><b>Version ${esc(update.version)} ist da</b></p>${update.notes ? `<p>${esc(update.notes)}</p>` : ''}<button data-update style="margin-top:.4rem">Jetzt aktualisieren</button></div>` : '');
+async function installUpdate() {
+  if (updating || !(await ask(`Auf Version ${update.version} aktualisieren?`, `${update.notes ? update.notes + ' ' : ''}Download etwa ${Math.max(1, Math.round(update.size / 1048576))} MB. Ihre Daten bleiben erhalten. Die App schließt sich danach, bitte wieder öffnen.`, 'Aktualisieren'))) return;
+  updating = true;
+  try {
+    if (!(await updater('install')).started) { toast('Bitte einmalig erlauben und danach noch einmal auf Aktualisieren tippen.'); return; }
+    dlg.className = ''; dlg.onclose = null;
+    dlg.innerHTML = '<h1>Update wird geladen</h1><p id="ustate" role="status">Bitte kurz warten.</p><progress max="100" value="0" aria-label="Fortschritt"></progress>';
+    dlg.showModal();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 400));
+      const { state, percent } = await updater('status');
+      if (state === 'laden') { if ($('progress', dlg)) $('progress', dlg).value = percent; continue; }
+      if (state === 'installieren') { if ($('#ustate', dlg)) $('#ustate', dlg).textContent = 'Wird installiert …'; continue; }
+      if (dlg.open) dlg.close();
+      toast({ abgebrochen: 'Update abgebrochen.', speicher: 'Für das Update ist zu wenig Speicher frei.' }[state] || 'Das Update hat nicht geklappt. Ihre Version läuft weiter.');
+      break;
+    }
+  } catch (e) { console.error(e); toast('Das Update hat nicht geklappt. Ihre Version läuft weiter.'); } finally { updating = false; }
+}
+
+// ---------- Datenschutz ----------
+function privacy() {
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Datenschutz</h1></div>
+    <p>Verantwortlich ist OneBerlinMedia. Anschrift: <a href="https://oneberlinmedia.de/impressum/" target="_blank" rel="noopener">Impressum</a>, E-Mail: kontakt@oneberlinmedia.de.</p>
+    <h2>Ihre Briefe und Beträge</h2><p>Fotos, erkannter Text und alle Einträge werden nur auf diesem Gerät gespeichert und verarbeitet. Auch die Texterkennung läuft auf dem Gerät. Wir erhalten nichts davon. Es gibt kein Konto, keine Werbung und keine Auswertung Ihrer Nutzung.</p>
+    <h2>Kamera</h2><p>Die App öffnet die Kamera-App Ihres Geräts, wenn Sie einen Brief fotografieren, und verwendet nur dieses Foto.</p>
+    ${updater ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei GitHub (GitHub Inc., USA) nach einer neuen Version. Dabei wird technisch bedingt Ihre IP-Adresse übertragen, aber keine Daten aus der App. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : ''}
+    <h2>Weitergeben und Löschen</h2><p>Listen und Sicherungen verlassen das Gerät nur, wenn Sie sie selbst teilen. Einträge können Sie jederzeit löschen. Mit der App werden alle Daten entfernt.</p>`;
+}
+
 // ---------- Mehr ----------
 async function deliver(name, text, type) {
   if (cap) {
@@ -316,8 +366,14 @@ function more() {
     <h2>Sicherung</h2><p class="soft">Alle Daten liegen nur auf diesem Gerät. Geht es verloren, hilft nur eine Sicherung. Die Datei ist nicht verschlüsselt, bewahren Sie sie gut auf.</p>
     <div class="row"><button data-exp ${debts.length ? '' : 'disabled'}>Sicherung erstellen</button><button data-imp>Sicherung einspielen</button></div>
     <h2>Kostenlose Hilfe</h2><p>Schuldnerberatung gibt es kostenlos bei Caritas, Diakonie, AWO, Verbraucherzentralen und vielen Städten. Bei Post vom Gericht oder Gerichtsvollzieher sollten Sie sich sofort melden.</p>
+    ${updater ? `<h2>Updates</h2><label class="tick"><input type="checkbox" id="auto" ${localStorage.getItem('autoUpdate') === 'off' ? '' : 'checked'}>Täglich nach Updates suchen</label><button data-check style="width:100%">Jetzt nach Updates suchen</button>` : ''}
+    <h2>Über die App</h2><p>Schuldenüberblick ${esc(VERSION)} von OneBerlinMedia</p>
+    <div class="row"><button data-go="/datenschutz">Datenschutz</button><button data-imprint>Impressum</button></div>
     <p class="soft small">Die App ist ein Hilfsmittel und keine Rechtsberatung. Automatisch erkannte Angaben können falsch sein, es gilt immer der Brief.</p>`;
   onClick('[data-manual]', manual);
+  onClick('[data-check]', () => checkUpdate(true));
+  onClick('[data-imprint]', () => open('https://oneberlinmedia.de/impressum/', '_blank', 'noopener'));
+  $('#auto')?.addEventListener('change', (e) => localStorage.setItem('autoUpdate', e.target.checked ? 'on' : 'off'));
   const safe = (fn) => async () => { try { await fn(); } catch (e) { console.error(e); toast('Die Datei konnte nicht erstellt werden.'); } };
   onClick('[data-csv]', safe(() => deliver(`Schulden-${isoToday()}.csv`, csv(debts), 'text/csv')));
   onClick('[data-exp]', safe(async () => deliver(`Schulden-Sicherung-${isoToday()}.json`, JSON.stringify({ app: 'schulden-ueberblick', version: 1, debts, photos: await db.allPhotos() }), 'application/json')));
@@ -342,10 +398,10 @@ $('#imp').onchange = async (e) => {
 function render() {
   if (dlg.open) dlg.close();
   const [, page, id] = location.hash.slice(1).split('/');
-  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more }[page] || home)();
+  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, datenschutz: privacy }[page] || home)();
   onClick('[data-go]', (b) => go(b.dataset.go));
   onClick('[data-back]', () => (history.length > 1 ? history.back() : go('/', true)));
 }
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
-reload().then(render).catch((e) => { console.error(e); app.innerHTML = '<div class="note warn">Der Speicher dieses Browsers ist gesperrt. Im privaten Modus funktioniert die App nicht.</div>'; });
+reload().then(render).then(() => checkUpdate(false)).catch((e) => { console.error(e); app.innerHTML = '<div class="note warn">Der Speicher dieses Browsers ist gesperrt. Im privaten Modus funktioniert die App nicht.</div>'; });
 if (!cap && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -7,19 +7,42 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-// Der Signaturschlüssel liegt außerhalb des Repositorys, siehe README
-def signFile = file(System.getenv('SCHULDEN_KEYSTORE_PROPERTIES') ?: '../../../signatur/keystore.properties')
+// Signatur: aus Umgebungsvariablen (GitHub Actions) oder aus signatur/keystore.properties neben dem Projektordner.
+// Der Schlüssel gehört nie ins Repository, siehe README.
 def sign = new Properties()
-if (signFile.exists()) signFile.withInputStream { sign.load(it) }
+def signFile = file('../../../signatur/keystore.properties')
+if (System.getenv('KEYSTORE_FILE')) {
+    def pw = System.getenv('KEYSTORE_PASSWORD')
+    sign.putAll([storeFile: System.getenv('KEYSTORE_FILE'), storePassword: pw, keyAlias: 'schulden', keyPassword: pw])
+} else if (signFile.exists()) {
+    signFile.withInputStream { sign.load(it) }
+    sign['storeFile'] = new File(signFile.parentFile, sign['storeFile']).path
+}
+
+// Einzige Quelle der Version ist package.json: 1.2.3 ergibt den Versionscode 10203
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.')*.toInteger()
 
 android {
-    namespace = "de.schuldenueberblick.app"
+    buildFeatures { buildConfig = true }
+    flavorDimensions = ['dist']
+    productFlavors {
+        // OneAppStore: APK, die sich selbst aktualisiert
+        direct {
+            dimension 'dist'
+            // Nur für Tests per -PupdateUrl=... umstellbar
+            buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: 'https://github.com/mbverlagberlin-afk/schulden-ueberblick/releases/latest/download/'}\""
+        }
+        // Google Play: Updates macht Google, Selbst-Update ist dort verboten
+        play { dimension 'dist'; applicationIdSuffix '.play' }
+    }
+    namespace = "de.onemultimedia.schulden"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "de.schuldenueberblick.app"
+        applicationId "de.onemultimedia.schulden"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,8 +52,8 @@ android {
     }
     signingConfigs {
         release {
-            if (signFile.exists()) {
-                storeFile new File(signFile.parentFile, sign['storeFile'])
+            if (sign['storeFile']) {
+                storeFile file(sign['storeFile'])
                 storePassword sign['storePassword']
                 keyAlias sign['keyAlias']
                 keyPassword sign['keyPassword']
@@ -39,7 +62,7 @@ android {
     }
     buildTypes {
         release {
-            if (signFile.exists()) signingConfig signingConfigs.release
+            if (sign['storeFile']) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

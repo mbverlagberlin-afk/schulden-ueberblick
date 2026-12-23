@@ -85,3 +85,6 @@ dialog.photo div { height: calc(100% - 56px); overflow: auto; } dialog.photo img
 dialog.photo button { margin-left: .75rem; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--bot) + 6.5rem); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: .7rem 1.1rem; border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; width: max-content; max-width: 90vw; }
 #toast.on { opacity: 1; }
+
+.tick { display: flex; align-items: center; gap: .75rem; min-height: 48px; font-weight: 500; } .tick input { width: 24px; min-height: 24px; height: 24px; margin: 0; accent-color: var(--act); }
+a { color: var(--act); }

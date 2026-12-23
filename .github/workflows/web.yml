@@ -1,7 +1,6 @@
-# Veröffentlicht die Web-Version (Windows, Browser) über GitHub Pages
+# Web-Version, nur auf Knopfdruck. Schwerpunkt ist die Android-App.
 name: Web-Version
 on:
-  push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages }

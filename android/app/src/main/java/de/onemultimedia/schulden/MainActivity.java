@@ -1,4 +1,4 @@
-package de.schuldenueberblick.app;
+package de.onemultimedia.schulden;
 
 import android.os.Bundle;
 import android.os.Environment;
@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Flavor.registerPlugins(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (savedInstanceState == null) deleteTemporaryCopies();
@@ -45,6 +46,7 @@ public class MainActivity extends BridgeActivity {
     private void deleteTemporaryCopies() {
         delete(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "JPEG_");
         delete(getCacheDir(), "Schulden-");
+        delete(getCacheDir(), "update.apk");
     }
 
     private static void delete(File dir, String prefix) {
