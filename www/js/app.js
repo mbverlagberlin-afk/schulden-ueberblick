@@ -1,0 +1,351 @@
+import * as db from './db.js';
+import { summary, totals, sortEntries, daysBetween } from './model.js';
+import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app'), dlg = $('#dlg');
+const cap = window.Capacitor?.isNativePlatform?.() ? window.Capacitor : null;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const euro = (c) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(c / 100);
+const plain = (c) => (c == null ? '' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2 }).format(c / 100));
+const day = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : 'unbekannt');
+const uid = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+let debts = [], draft = null, sort = localStorage.getItem('sort') || 'amount', busy = false;
+const byId = (id) => debts.find((d) => d.id === id);
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3500);
+}
+function go(hash, replace) { replace ? location.replace('#' + hash) : (location.hash = hash); if (location.hash === '#' + hash) render(); }
+function ask(title, text, yes, danger) {
+  return new Promise((res) => {
+    dlg.className = '';
+    dlg.innerHTML = `<form method="dialog"><h1>${esc(title)}</h1><p>${esc(text)}</p><div class="row"><button value="no">Abbrechen</button><button value="yes" class="${danger ? 'danger' : 'main'}">${esc(yes)}</button></div></form>`;
+    dlg.returnValue = '';
+    dlg.onclose = () => res(dlg.returnValue === 'yes');
+    dlg.showModal();
+  });
+}
+function showPhoto(url) {
+  dlg.className = 'photo';
+  dlg.innerHTML = `<button data-x>Schließen</button><div><img alt="Foto des Briefs, antippen zum Vergrößern" src="${url}"></div>`;
+  $('[data-x]', dlg).onclick = () => dlg.close();
+  $('img', dlg).onclick = (e) => e.target.classList.toggle('big');
+  dlg.onclose = null;
+  dlg.showModal();
+}
+async function reload() { debts = await db.allDebts(); }
+
+// ---------- Übersicht ----------
+function dueText(d) {
+  if (!d.due) return '';
+  const n = daysBetween(isoToday(), d.due);
+  if (n < 0) return `<span class="late">Frist war am ${day(d.due)}</span>`;
+  if (n <= 7) return `<span class="late">Frist ${n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`}</span>`;
+  return `Frist ${day(d.due)}`;
+}
+function item(d) {
+  const s = summary(d), age = daysBetween(s.asOf, isoToday());
+  const meta = [d.via && 'über ' + esc(d.via), `Stand ${day(s.asOf)}`, s.done ? '' : dueText(d), !s.done && age > 180 ? 'älter als 6 Monate' : ''].filter(Boolean).join(' · ');
+  return `<li><button class="item" data-go="/schuld/${d.id}"><b>${esc(d.creditor)}</b><b class="num">${s.done ? 'erledigt' : euro(s.open)}</b><span class="meta">${meta}</span></button></li>`;
+}
+function home() {
+  const t = totals(debts), open = debts.filter((d) => !summary(d).done), done = debts.filter((d) => summary(d).done);
+  const cmp = { amount: (a, b) => summary(b).open - summary(a).open, due: (a, b) => (a.due || '9').localeCompare(b.due || '9'), age: (a, b) => summary(a).asOf.localeCompare(summary(b).asOf), name: (a, b) => a.creditor.localeCompare(b.creditor, 'de') }[sort];
+  open.sort(cmp);
+  const court = open.filter((d) => ['mahnbescheid', 'vollstreckung'].includes(d.kind) && daysBetween(d.entries.reduce((m, e) => (e.date > m ? e.date : m), ''), isoToday()) <= 21);
+  app.innerHTML = `
+    <div class="bar"><h1>Schuldenüberblick</h1><button class="plain" data-go="/mehr">Mehr</button></div>
+    ${debts.length ? `
+      <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
+        <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span></div>
+      ${court.map((d) => `<div class="note warn"><p><b>${esc(KINDS[d.kind])}: ${esc(d.creditor)}</b></p><p>Ab der Zustellung haben Sie nur zwei Wochen für einen ${d.kind === 'mahnbescheid' ? 'Widerspruch' : 'Einspruch'}. Maßgeblich ist das Datum auf dem gelben Umschlag.</p></div>`).join('')}
+      ${open.length ? `<div class="listhead"><h2>Offene Schulden</h2><select id="sort" aria-label="Sortieren">
+        ${[['amount', 'Höchster Betrag'], ['due', 'Nächste Frist'], ['age', 'Ältester Stand'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <ul class="list">${open.map(item).join('')}</ul>` : '<div class="note ok">Alle eingetragenen Schulden sind erledigt.</div>'}
+      ${done.length ? `<details><summary>Erledigt (${done.length})</summary><ul class="list done">${done.map(item).join('')}</ul></details>` : ''}`
+    : `<div class="sum"><strong>Noch keine Briefe</strong></div>
+      <p>Fotografieren Sie einen Brief. Die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus, und Sie prüfen die Angaben vor dem Speichern.</p>
+      <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>
+      <button class="plain" data-manual style="margin-left:-1rem">Ohne Foto eintragen</button>`}
+    <div class="foot"><div><button data-gal>Bild wählen</button><button class="main" data-cam>Brief fotografieren</button></div></div>`;
+  $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
+  onClick('[data-manual]', manual);
+  wirePick(null);
+}
+
+function onClick(sel, fn) { app.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b))); }
+function wirePick(debtId, keep) {
+  const start = (id) => { if (!keep) draft = { pages: [], debtId }; $(id).value = ''; $(id).click(); };
+  onClick('[data-cam]', () => start('#cam'));
+  onClick('[data-gal]', () => start('#gal'));
+}
+function manual() { draft = { pages: [], text: '', p: { creditor: '', via: '', ref: '', kind: 'sonstiges', date: isoToday(), amounts: [], amountSure: true }, manual: true }; go('/pruefen'); }
+
+// ---------- Fotos ----------
+async function addFiles(files) {
+  draft ??= { pages: [] };
+  const { loadPhoto } = await import('./ocr.js');
+  for (const f of files) {
+    try { draft.pages.push({ id: uid(), blob: f, turns: 0, url: (await loadPhoto(f, 0, 700, 0.7)).url }); }
+    catch { toast('Dieses Bild konnte nicht geöffnet werden.'); }
+  }
+  if (draft.pages.length) go('/seiten');
+}
+for (const id of ['#cam', '#gal']) $(id).onchange = (e) => { if (e.target.files.length) addFiles([...e.target.files]); };
+
+function pages() {
+  if (!draft?.pages.length) return go('/', true);
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Seiten des Briefs</h1></div>
+    <p class="soft">Ist die Schrift scharf und steht der Text aufrecht? Hat der Brief mehrere Seiten, fügen Sie sie hier hinzu.</p>
+    <div class="pages">${draft.pages.map((p, i) => `<figure><img src="${p.url}" alt="Seite ${i + 1}"><figcaption><button class="plain" data-turn="${i}">Drehen</button><button class="plain danger" data-del="${i}">Entfernen</button></figcaption></figure>`).join('')}</div>
+    <div class="row"><button data-cam>Weitere Seite fotografieren</button><button data-gal>Weiteres Bild wählen</button></div>
+    <div id="prog" hidden aria-live="polite"><p id="ptext"></p><progress max="1" value="0" aria-label="Fortschritt"></progress></div>
+    <div class="foot"><div><button class="main" id="read">Brief auslesen</button></div></div>`;
+  wirePick(null, true);
+  onClick('[data-turn]', async (b) => {
+    const p = draft.pages[b.dataset.turn]; p.turns = (p.turns + 1) % 4;
+    p.url = (await (await import('./ocr.js')).loadPhoto(p.blob, p.turns, 700, 0.7)).url; pages();
+  });
+  onClick('[data-del]', (b) => { draft.pages.splice(b.dataset.del, 1); draft.pages.length ? pages() : history.back(); });
+  $('#read').onclick = read;
+}
+async function read() {
+  if (busy) return;
+  busy = true;
+  const mine = draft, alive = () => draft === mine && location.hash === '#/seiten';
+  app.querySelectorAll('button:not([data-back])').forEach((b) => (b.disabled = true));
+  $('#prog').hidden = false; $('#prog').scrollIntoView({ block: 'center' });
+  let text = '', conf = 100;
+  try {
+    const { loadPhoto, recognize } = await import('./ocr.js');
+    for (const [i, p] of mine.pages.entries()) {
+      if (alive()) $('#ptext').textContent = `Seite ${i + 1} von ${mine.pages.length} wird gelesen …`;
+      const full = await loadPhoto(p.blob, p.turns);
+      const r = await recognize(full.canvas, (v) => { if (alive()) $('#prog progress').value = (i + v) / mine.pages.length; });
+      p.full = (await loadPhoto(p.blob, p.turns, 1800, 0.7)).url;
+      text += r.text + '\n'; conf = Math.min(conf, r.confidence);
+    }
+    mine.text = text; mine.conf = conf; mine.p = parseLetter(text);
+    mine.manual = false;
+  } catch (e) {
+    console.error(e);
+    if (alive()) { toast('Das Auslesen hat nicht geklappt. Bitte noch einmal versuchen.'); busy = false; pages(); }
+    return;
+  } finally { busy = false; }
+  if (alive()) go('/pruefen', true);
+}
+
+// ---------- Prüfen und speichern ----------
+function review() {
+  if (!draft?.p) return go('/', true);
+  const { p, text } = draft;
+  const forced = draft.debtId && byId(draft.debtId);
+  const match = forced ? { id: forced.id, sure: true } : draft.manual ? null : findMatch(p, text, debts);
+  // Gleicher Name allein reicht nicht zum Zusammenlegen: dann wählt der Mensch.
+  let target = match?.sure ? match.id : '';
+  const m = match && byId(match.id);
+  const empty = !draft.manual && !p.creditor && !p.amount;
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${draft.manual ? 'Schuld eintragen' : 'Angaben prüfen'}</h1></div>
+    ${draft.pages.length ? `<div class="thumbs">${draft.pages.map((x, i) => `<button data-show="${i}" aria-label="Seite ${i + 1} ansehen"><img src="${x.url}" alt=""></button>`).join('')}</div>` : ''}
+    ${draft.manual ? '' : empty || draft.conf < 45 ? `<div class="note warn">Der Text war schwer lesbar. Ein neues Foto bei gutem Licht und direkt von oben hilft, oder Sie füllen die Felder selbst aus.</div>`
+      : `<p class="soft">Bitte mit dem Brief vergleichen, vor allem den Betrag. Rot umrandete Felder sind unsicher oder leer.</p>`}
+    <form id="f" novalidate>
+      ${debts.length ? `<label>Gehört zu<select name="target"><option value="">Neue Schuld</option>${debts.map((d) => `<option value="${d.id}" ${d.id === target ? 'selected' : ''}>${esc(d.creditor)}${d.via ? ' über ' + esc(d.via) : ''}, ${euro(summary(d).open)}</option>`).join('')}</select>
+        <span class="hint" id="thint"></span></label>` : ''}
+      <label class="amount">Offener Gesamtbetrag in Euro<input name="amount" inputmode="decimal" autocomplete="off" value="${plain(p.amount)}" class="${!draft.manual && !p.amountSure ? 'check' : ''}"></label>
+      ${p.amounts.length > 1 ? `<p class="small soft" style="margin-top:-.6rem">Beträge im Brief, zum Übernehmen antippen:</p><div class="chips" style="margin-top:.4rem">${p.amounts.map((a) => `<button type="button" class="num" data-amt="${a}" aria-pressed="${a === p.amount}">${euro(a)}</button>`).join('')}</div>` : ''}
+      <label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(p.creditor || (forced ? forced.creditor : ''))}" class="${!draft.manual && !p.creditor && !forced ? 'check' : ''}"><span class="hint">Bei wem die Schuld entstanden ist</span></label>
+      <label>Inkassobüro oder Anwalt<input name="via" autocomplete="off" value="${esc(p.via)}"><span class="hint">Leer lassen, wenn der Gläubiger selbst schreibt</span></label>
+      <div class="two">
+        <label>Datum des Briefs<input type="date" name="date" max="${isoToday()}" value="${p.date || ''}" class="${p.date ? '' : 'check'}"></label>
+        <label>Zahlungsfrist<input type="date" name="due" value="${p.due || ''}">${p.dueComputed ? '<span class="hint">Aus dem Briefdatum berechnet</span>' : ''}</label>
+      </div>
+      <label>Aktenzeichen oder Kundennummer<input name="ref" autocomplete="off" value="${esc(p.ref)}"></label>
+      <label>Art des Schreibens<select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === p.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Notiz<textarea name="note"></textarea></label>
+      ${text ? `<details><summary>Erkannter Text</summary><pre>${esc(text)}</pre></details>` : ''}
+      <div class="note warn" id="err" role="alert" hidden></div>
+      <div class="foot"><div><button class="main" type="submit">Speichern</button></div></div>
+    </form>`;
+  const f = $('#f');
+  const hint = () => {
+    if (!f.target_) return;
+    const d = byId(f.target_.value);
+    $('#thint').textContent = d ? `Bisher ${euro(summary(d).open)}, Stand ${day(summary(d).asOf)}. Der Betrag wird ersetzt, nicht addiert.`
+      : m ? `Bei ${m.creditor} gibt es schon einen Eintrag. Geht es um dieselbe Schuld, wählen Sie ihn hier aus, sonst zählt sie doppelt.`
+        : 'Hat ein Inkassobüro eine bekannte Schuld übernommen? Dann hier den alten Eintrag auswählen.';
+  };
+  f.target_ = f.elements.namedItem('target');
+  if (f.target_) f.target_.onchange = hint;
+  hint();
+  onClick('[data-show]', (b) => { const x = draft.pages[b.dataset.show]; showPhoto(x.full || x.url); });
+  onClick('[data-amt]', (b) => { f.amount.value = plain(+b.dataset.amt); app.querySelectorAll('[data-amt]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
+  f.oninput = (e) => e.target.classList.remove('check');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const v = Object.fromEntries(new FormData(f)), amount = toCents(v.amount);
+    const problem = amount == null ? ['amount', 'Bitte den Betrag eintragen, zum Beispiel 1.234,56.'] : !v.creditor.trim() ? ['creditor', 'Bitte den Gläubiger eintragen.']
+      : !v.date ? ['date', 'Bitte das Datum des Briefs eintragen.'] : v.date > isoToday() ? ['date', 'Das Briefdatum liegt in der Zukunft.'] : null;
+    if (problem) { $('#err').textContent = problem[1]; $('#err').hidden = false; f[problem[0]].classList.add('check'); f[problem[0]].focus(); return; }
+    busy = true;
+    try { const id = await store(v, amount); draft = null; go('/schuld/' + id, true); toast('Gespeichert'); }
+    catch (err) { console.error(err); toast('Speichern fehlgeschlagen. Ist der Speicher des Geräts voll?'); }
+    finally { busy = false; }
+  };
+}
+async function store(v, amount) {
+  const now = Date.now();
+  const photos = draft.pages.map((p) => ({ id: p.id, data: p.full || p.url }));
+  const entry = { id: uid(), type: 'letter', kind: v.kind, date: v.date, amount, note: v.note.trim(), created: now, photos: photos.map((p) => p.id), sender: v.via.trim() || v.creditor.trim() };
+  const old = byId(v.target);
+  const d = old ? structuredClone(old) : { id: uid(), entries: [], oldRefs: [], created: now };
+  const newest = !old || v.date >= summary(old).asOf;
+  d.entries.push(entry); d.updated = now;
+  const ref = v.ref.trim();
+  if (newest) {
+    if (old?.ref && ref && normRef(old.ref) !== normRef(ref)) d.oldRefs = [...new Set([...(d.oldRefs || []), old.ref])];
+    Object.assign(d, { creditor: v.creditor.trim(), via: v.via.trim(), ref: ref || d.ref || '', due: v.due || null, kind: v.kind, closed: false });
+  } else if (ref && normRef(ref) !== normRef(d.ref)) d.oldRefs = [...new Set([...(d.oldRefs || []), ref])];
+  await db.saveDebt(d, photos);
+  navigator.storage?.persist?.();
+  await reload();
+  return d.id;
+}
+
+// ---------- Einzelne Schuld ----------
+async function detail(id) {
+  const d = byId(id);
+  if (!d) return go('/', true);
+  const s = summary(d);
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${esc(d.creditor)}</h1><button class="plain" data-edit>Ändern</button></div>
+    <div class="sum"><span class="soft">${s.done ? 'Erledigt' : 'Offen'}</span><strong class="num">${euro(s.open)}</strong><span class="soft">Stand ${day(s.asOf)}</span></div>
+    <dl>${[['Fordert jetzt', esc(d.via)], ['Aktenzeichen', esc(d.ref)], ['Frühere Zeichen', esc((d.oldRefs || []).join(', '))], ['Letztes Schreiben', KINDS[d.kind]], ['Zahlungsfrist', s.done ? '' : d.due && day(d.due) + (d.due < isoToday() ? ' (abgelaufen)' : '')], ['Eingetragen am', day(isoToday(new Date(d.updated)))]]
+      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <div class="row"><button data-pay ${s.done ? 'hidden' : ''}>Zahlung eintragen</button><button data-close>${d.closed ? 'Wieder öffnen' : 'Als erledigt markieren'}</button></div>
+    <h2>Verlauf</h2>
+    <ul class="list hist">${sortEntries(d.entries).reverse().map((e) => `<li><div class="line"><b>${e.type === 'payment' ? 'Zahlung' : esc(KINDS[e.kind])}</b><b class="num">${e.type === 'payment' ? '−' : ''}${euro(e.amount)}</b></div>
+      <div class="soft small">${day(e.date)}${e.sender ? ' · ' + esc(e.sender) : ''}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}
+      ${e.photos?.length ? `<div class="thumbs">${e.photos.map((p, i) => `<button data-photo="${p}" aria-label="Seite ${i + 1} ansehen"></button>`).join('')}</div>` : ''}
+      ${d.entries.length > 1 ? `<button class="plain danger small" data-rm="${e.id}" style="margin-left:-1rem">Eintrag löschen</button>` : ''}</li>`).join('')}</ul>
+    <p><button class="plain danger" data-del style="margin-left:-1rem">Diese Schuld löschen</button></p>
+    <div class="foot"><div><button data-gal>Bild wählen</button><button class="main" data-cam>Neuer Brief dazu</button></div></div>`;
+  wirePick(id);
+  onClick('[data-pay]', () => payment(d));
+  onClick('[data-edit]', () => edit(d));
+  onClick('[data-close]', () => save({ ...d, closed: !d.closed }));
+  onClick('[data-rm]', async (b) => {
+    if (!(await ask('Eintrag löschen?', 'Auch das Foto dazu wird gelöscht.', 'Löschen', true))) return;
+    const e = d.entries.find((x) => x.id === b.dataset.rm);
+    await save({ ...d, entries: d.entries.filter((x) => x !== e) });
+    await db.removePhotos(e.photos || []);
+  });
+  onClick('[data-del]', async () => {
+    if (!(await ask('Schuld löschen?', `${d.creditor} wird mit allen Fotos gelöscht. Das lässt sich nicht rückgängig machen.`, 'Löschen', true))) return;
+    await db.deleteDebt(d); await reload(); go('/', true);
+  });
+  for (const b of app.querySelectorAll('[data-photo]')) {
+    const p = await db.getPhoto(b.dataset.photo);
+    if (p) { b.innerHTML = `<img alt="" src="${p.data}">`; b.onclick = () => showPhoto(p.data); } else b.remove();
+  }
+}
+async function save(d) {
+  try { await db.saveDebt({ ...d, updated: Date.now() }); } catch { return toast('Speichern fehlgeschlagen.'); }
+  await reload(); render();
+}
+function form(title, fields, check) {
+  dlg.className = '';
+  dlg.innerHTML = `<form novalidate><h1 style="margin-bottom:1rem">${title}</h1>${fields}<div class="note warn" hidden role="alert"></div><div class="row"><button type="button" data-x>Abbrechen</button><button class="main">Speichern</button></div></form>`;
+  dlg.onclose = null;
+  $('[data-x]', dlg).onclick = () => dlg.close();
+  $('form', dlg).onsubmit = (e) => {
+    e.preventDefault();
+    const err = check(Object.fromEntries(new FormData(e.target)));
+    if (err) { $('.note', dlg).textContent = err; $('.note', dlg).hidden = false; } else dlg.close();
+  };
+  dlg.showModal();
+}
+function payment(d) {
+  const last = summary(d).asOf;
+  form('Zahlung eintragen', `<label>Betrag in Euro<input name="amount" inputmode="decimal" autocomplete="off"></label><label>Bezahlt am<input type="date" name="date" value="${isoToday()}" max="${isoToday()}"><span class="hint">Ein späterer Brief ersetzt den Stand wieder.</span></label>`, (v) => {
+    const amount = toCents(v.amount);
+    if (!amount) return 'Bitte einen Betrag eintragen, zum Beispiel 50,00.';
+    if (!v.date || v.date > isoToday()) return 'Bitte ein gültiges Datum wählen.';
+    save({ ...d, entries: [...d.entries, { id: uid(), type: 'payment', amount, date: v.date, created: Date.now() }] });
+    if (v.date < last) toast(`Die Zahlung liegt vor dem Stand vom ${day(last)} und ändert ihn nicht.`);
+  });
+}
+function edit(d) {
+  form('Angaben ändern', `<label>Gläubiger<input name="creditor" value="${esc(d.creditor)}"></label><label>Inkassobüro oder Anwalt<input name="via" value="${esc(d.via)}"></label><label>Aktenzeichen<input name="ref" value="${esc(d.ref)}"></label><label>Offener Betrag in Euro<input name="amount" inputmode="decimal" value="${plain(summary(d).balance)}"></label><label>Zahlungsfrist<input type="date" name="due" value="${d.due || ''}"></label>`, (v) => {
+    const amount = toCents(v.amount);
+    if (!v.creditor.trim()) return 'Bitte den Gläubiger eintragen.';
+    if (amount == null) return 'Bitte den Betrag eintragen, zum Beispiel 1.234,56.';
+    const entries = amount === summary(d).balance ? d.entries : [...d.entries, { id: uid(), type: 'letter', kind: 'sonstiges', date: isoToday(), amount, note: 'Betrag von Hand geändert', created: Date.now(), photos: [] }];
+    save({ ...d, entries, creditor: v.creditor.trim(), via: v.via.trim(), ref: v.ref.trim(), due: v.due || null });
+  });
+}
+
+// ---------- Mehr ----------
+async function deliver(name, text, type) {
+  if (cap) {
+    const { uri } = await cap.nativePromise('Filesystem', 'writeFile', { path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    try { await cap.nativePromise('Share', 'share', { title: name, files: [uri] }); } catch { /* Teilen abgebrochen */ }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+export function csv(list) {
+  // Führende =,+,-,@ entschärfen, damit Excel sie nicht als Formel ausführt
+  const q = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const rows = list.map((d) => { const s = summary(d); return [d.creditor, d.via, d.ref, plain(s.open), day(s.asOf), d.due ? day(d.due) : '', KINDS[d.kind], s.done ? 'erledigt' : 'offen']; });
+  return '\ufeff' + [['Gläubiger', 'Inkasso/Anwalt', 'Aktenzeichen', 'Offen in Euro', 'Stand', 'Frist', 'Letztes Schreiben', 'Status'], ...rows].map((r) => r.map(q).join(';')).join('\r\n');
+}
+function more() {
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Mehr</h1></div>
+    <button data-manual style="width:100%">Schuld ohne Foto eintragen</button>
+    <h2>Liste weitergeben</h2><p class="soft">Eine Tabelle für Excel, zum Beispiel für die Schuldnerberatung.</p><button data-csv style="width:100%" ${debts.length ? '' : 'disabled'}>Liste als Tabelle (CSV)</button>
+    <h2>Sicherung</h2><p class="soft">Alle Daten liegen nur auf diesem Gerät. Geht es verloren, hilft nur eine Sicherung. Die Datei ist nicht verschlüsselt, bewahren Sie sie gut auf.</p>
+    <div class="row"><button data-exp ${debts.length ? '' : 'disabled'}>Sicherung erstellen</button><button data-imp>Sicherung einspielen</button></div>
+    <h2>Kostenlose Hilfe</h2><p>Schuldnerberatung gibt es kostenlos bei Caritas, Diakonie, AWO, Verbraucherzentralen und vielen Städten. Bei Post vom Gericht oder Gerichtsvollzieher sollten Sie sich sofort melden.</p>
+    <p class="soft small">Die App ist ein Hilfsmittel und keine Rechtsberatung. Automatisch erkannte Angaben können falsch sein, es gilt immer der Brief.</p>`;
+  onClick('[data-manual]', manual);
+  const safe = (fn) => async () => { try { await fn(); } catch (e) { console.error(e); toast('Die Datei konnte nicht erstellt werden.'); } };
+  onClick('[data-csv]', safe(() => deliver(`Schulden-${isoToday()}.csv`, csv(debts), 'text/csv')));
+  onClick('[data-exp]', safe(async () => deliver(`Schulden-Sicherung-${isoToday()}.json`, JSON.stringify({ app: 'schulden-ueberblick', version: 1, debts, photos: await db.allPhotos() }), 'application/json')));
+  onClick('[data-imp]', () => { $('#imp').value = ''; $('#imp').click(); });
+}
+const validId = (x) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x);
+const isDate = (x) => /^\d{4}-\d\d-\d\d$/.test(x);
+export function validBackup(b) {
+  return b?.app === 'schulden-ueberblick' && b.version === 1 && Array.isArray(b.debts) && Array.isArray(b.photos)
+    && b.debts.every((d) => validId(d.id) && typeof d.creditor === 'string' && Number.isFinite(d.updated) && (!d.due || isDate(d.due)) && Array.isArray(d.entries) && d.entries.length
+      && d.entries.every((e) => validId(e.id) && Number.isFinite(e.amount) && isDate(e.date) && (e.photos || []).every(validId)))
+    && b.photos.every((p) => validId(p.id) && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.data));
+}
+$('#imp').onchange = async (e) => {
+  let b; try { b = JSON.parse(await e.target.files[0].text()); } catch { /* unten gemeldet */ }
+  if (!validBackup(b)) return toast('Das ist keine gültige Sicherung dieser App.');
+  if (debts.length && !(await ask('Daten ersetzen?', `Die ${debts.length} vorhandenen Einträge werden durch die Sicherung mit ${b.debts.length} Einträgen ersetzt.`, 'Ersetzen', true))) return;
+  try { await db.replaceAll(b.debts, b.photos); await reload(); go('/', true); toast('Sicherung eingespielt'); } catch { toast('Die Sicherung konnte nicht gespeichert werden.'); }
+};
+
+// ---------- Navigation ----------
+function render() {
+  if (dlg.open) dlg.close();
+  const [, page, id] = location.hash.slice(1).split('/');
+  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more }[page] || home)();
+  onClick('[data-go]', (b) => go(b.dataset.go));
+  onClick('[data-back]', () => (history.length > 1 ? history.back() : go('/', true)));
+}
+window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
+reload().then(render).catch((e) => { console.error(e); app.innerHTML = '<div class="note warn">Der Speicher dieses Browsers ist gesperrt. Im privaten Modus funktioniert die App nicht.</div>'; });
+if (!cap && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
