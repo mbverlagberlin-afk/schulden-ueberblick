@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { parseLetter, findMatch, toCents } from '../www/js/parse.js';
-import { summary, totals, addMonths, rateFor, schedule, planStatus, simulate, legalRate, settle } from '../www/js/model.js';
+import { summary, totals, addMonths, rateFor, schedule, planStatus, simulate, legalRate, settle, rvgFee, collectionFees } from '../www/js/model.js';
 import { letters } from './letters.mjs';
 for (const l of letters) test('Brief: ' + l.name, () => {
   const p = parseLetter(l.text, '2026-12-23');
@@ -47,4 +47,14 @@ test('Plan mit Kosten endet auf null und lässt sich sauber beenden', () => {
   assert.equal(summary(settle(d)).balance, 120000); assert.equal(planStatus(d).left, s.months);
   let n = 0; while (planStatus(d)) { d.entries.push({ type: 'payment', amount: planStatus(d).amount, date: '2027-01-01', created: 10 + n++ }); if (n === 3) { const b = summary(settle(d)).balance; assert.ok(b > 120000 - 3 * rate && b < summary(d).balance); } }
   assert.equal(n, s.months); assert.equal(summary(d).balance, 0);
+});
+test('Inkassokosten nach RVG', () => {
+  // Vollständige Gebührentabelle, Anlage 2 zu § 13 RVG (BGBl. 2025 I Nr. 109)
+  const table = '500 51.5 1000 93 1500 134.5 2000 176 3000 235.5 4000 295 5000 354.5 6000 414 7000 473.5 8000 533 9000 592.5 10000 652 13000 707 16000 762 19000 817 22000 872 25000 927 30000 1013 35000 1099 40000 1185 45000 1271 50000 1357 65000 1456.5 80000 1556 95000 1655.5 110000 1755 125000 1854.5 140000 1954 155000 2053.5 170000 2153 185000 2252.5 200000 2352 230000 2492 260000 2632 290000 2772 320000 2912 350000 3052 380000 3192 410000 3332 440000 3472 470000 3612 500000 3752'.split(' ').map(Number);
+  for (let i = 0; i < table.length; i += 2) { assert.equal(rvgFee(table[i] * 100), table[i + 1] * 100, `bis ${table[i]}`); if (table[i + 3]) assert.equal(rvgFee(table[i] * 100 + 1), table[i + 3] * 100); }
+  // 300 €: 46,35 + 36,05 + 16,48 Auslagen. Allein für die Vereinbarung: 36,05 + 7,21
+  assert.deepEqual(collectionFees(30000), { settle: 4326, both: 9888 });
+  // 1.200 €: 0,9 x 134,50 = 121,05, 0,7 x 93,00 = 65,10, Auslagen höchstens 20,00
+  assert.deepEqual(collectionFees(120000), { settle: 6510, both: 20615 });
+  assert.equal(collectionFees(5000).both, 2835 + 3605 + 1288);
 });

@@ -62,7 +62,9 @@ try {
   await p.click('.item >> nth=0'); await p.click('[data-go^="/raten"]'); await p.waitForSelector('[data-term]');
   assert.match(await p.textContent('#result'), /11 Monate lang 100,00/);
   await p.fill('[name=first]', '2027-01-01'); await p.selectOption('[name=mode]', 'legal'); assert.match(await p.textContent('[name=mode] option:checked'), /7,02 %/);
-  await p.fill('[name=fee]', '25'); await p.click('[data-term="12"]'); assert.match(await p.textContent('#result'), /Zinsen .*Gebühren 25,00.*Insgesamt/s); console.log((await p.textContent('#result')).replace(/\s+/g, ' '));
+  await p.selectOption('[name=feeMode]', 'both'); await p.fill('[name=claim]', '300'); await p.click('[data-term="12"]'); assert.match(await p.textContent('#result'), /Gebühren 98,88/);
+  await p.fill('[name=claim]', ''); assert.match(await p.textContent('#result'), /Bitte die ursprüngliche Forderung/); await p.fill('[name=claim]', '1000'); await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/ui-inkasso.png` });
+  await p.selectOption('[name=feeMode]', 'own'); await p.fill('[name=fee]', '25'); await p.click('[data-term="12"]'); assert.match(await p.textContent('#result'), /Zinsen .*Gebühren 25,00.*Insgesamt/s); console.log((await p.textContent('#result')).replace(/\s+/g, ' '));
   await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/ui-zins.png` }); await p.evaluate(() => scrollTo(0, 9999)); await p.waitForTimeout(200); await p.screenshot({ path: `${out}/ui-zins2.png` });
   await p.selectOption('[name=mode]', 'own'); await p.fill('[name=percent]', 'abc'); assert.match(await p.textContent('#result'), /als Zahl/); await p.fill('[name=percent]', '5,5');
   await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); assert.match(await p.textContent('.hist'), /Zinsen und Gebühren laut Ratenplan/); await p.waitForTimeout(3600); await p.evaluate(() => scrollTo(0, 250)); await p.screenshot({ path: `${out}/ui-zins3.png` });

@@ -39,6 +39,27 @@ export function legalRate(iso) {
   const [since, base] = BASE_RATES.findLast(([d]) => d <= iso) || BASE_RATES[0];
   return { since, percent: Math.round((base + 5) * 100) / 100 };
 }
+// Wertgebühren nach § 13 RVG in Cent: [Wert bis, je angefangene, plus]. Inkassodienste dürfen höchstens so viel ansetzen wie Anwälte (§ 13e RDG).
+const RVG_STEPS = [[200000, 50000, 4150], [1000000, 100000, 5950], [2500000, 300000, 5500], [5000000, 500000, 8600], [20000000, 1500000, 9950], [50000000, 3000000, 14000], [Infinity, 5000000, 17500]];
+export function rvgFee(value) {
+  let fee = 5150, from = 50000;
+  for (const [to, step, plus] of RVG_STEPS) {
+    if (value <= from) break;
+    fee += Math.ceil((Math.min(value, to) - from) / step) * plus; from = to;
+  }
+  return fee;
+}
+/**
+ * Übliche gesetzliche Obergrenze der Inkassokosten in Cent für eine unbestrittene Forderung, ohne Umsatzsteuer.
+ * collect: Geschäftsgebühr 0,9 (Nr. 2300 VV RVG). settle: Gebühr für die Ratenvereinbarung, 0,7 auf den halben Wert (Nr. 1000 VV, § 31b RVG).
+ * Dazu die Pauschale für Auslagen von 20 %, höchstens 20 Euro (Nr. 7002 VV RVG), für beide zusammen nur einmal.
+ */
+export function collectionFees(claim) {
+  const collect = Math.round((claim <= 5000 ? 3150 : rvgFee(claim)) * 0.9), settle = Math.round(rvgFee(claim / 2) * 0.7);
+  const flat = (x) => Math.min(2000, Math.round(x * 0.2));
+  // Sind die Inkassokosten schon berechnet, kommt für die Vereinbarung nur der Rest der Pauschale dazu
+  return { settle: settle + flat(collect + settle) - flat(collect), both: collect + settle + flat(collect + settle) };
+}
 /**
  * Rechnet einen Ratenplan Monat für Monat durch. Jede Rate deckt zuerst Gebühren, dann Zinsen, dann die Schuld (§ 367 BGB).
  * Zinsen fallen nur auf die Schuld an, nicht auf Zinsen oder Gebühren. Gibt null zurück, wenn die Rate nie reicht.

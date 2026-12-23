@@ -4,6 +4,7 @@ Der oberste Abschnitt erscheint in der App beim Update.
 
 ## 1.4.0
 - Ratenpläne rechnen auf Wunsch Zinsen und Gebühren mit ein, auch mit dem aktuellen gesetzlichen Zinssatz.
+- Übliche Höchstbeträge für Inkassokosten werden automatisch nach dem Gesetz berechnet.
 
 ## 1.3.0
 - Ratenzahlung für jede Schuld berechnen, von 3 bis 120 Monaten oder mit eigener Rate.

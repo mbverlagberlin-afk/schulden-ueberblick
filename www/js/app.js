@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, planStatus, simulate, legalRate, settle } from './model.js';
+import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, planStatus, simulate, legalRate, settle, collectionFees } from './model.js';
 import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
 
@@ -341,10 +341,12 @@ function rates(id) {
       <h2>Zinsen und Gebühren</h2>
       <label>Zinsen<select name="mode"><option value="none">Keine Zinsen</option><option value="legal"></option><option value="own">Eigener Zinssatz</option></select></label>
       <label id="own" hidden>Zinssatz im Jahr in Prozent<input name="percent" inputmode="decimal" autocomplete="off" value="${was?.percent ? String(was.percent).replace('.', ',') : ''}"></label>
-      <div class="two">
-        <label>Einmalige Gebühr in Euro<input name="fee" inputmode="decimal" autocomplete="off" value="${was?.fee && !old.count ? plain(was.fee) : ''}"><span class="hint">Zum Beispiel für die Ratenvereinbarung</span></label>
-        <label>Gebühr je Rate in Euro<input name="perRate" inputmode="decimal" autocomplete="off" value="${was?.perRate ? plain(was.perRate) : ''}"></label></div>
-      <p class="soft small" style="margin-top:-.4rem">Nur eintragen, was noch nicht im offenen Betrag steckt.</p>
+      <label>Gebühren<select name="feeMode"><option value="none">Keine Gebühren</option><option value="settle"></option><option value="both"></option><option value="own">Eigene Gebühr</option></select></label>
+      <label id="claim" hidden>Ursprüngliche Forderung in Euro<input name="claim" inputmode="decimal" autocomplete="off" value="${plain(was?.claim || total)}"><span class="hint">Ohne Zinsen und Kosten, steht meist als Hauptforderung im Brief</span></label>
+      <p class="note" id="feeNote" hidden></p>
+      <div class="two" id="ownFee" hidden>
+        <label>Einmalig in Euro<input name="fee" inputmode="decimal" autocomplete="off" value="${was?.fee && !old.count ? plain(was.fee) : ''}"></label>
+        <label>Je Rate in Euro<input name="perRate" inputmode="decimal" autocomplete="off" value="${was?.perRate ? plain(was.perRate) : ''}"></label></div>
       <h2>Laufzeit wählen</h2>
       <ul class="list" id="terms"></ul>
       <h2>Oder selbst festlegen</h2>
@@ -353,10 +355,12 @@ function rates(id) {
         <label>Anzahl Monate<input name="months" inputmode="numeric" autocomplete="off"></label></div>
       <label>Erste Rate am<input type="date" name="first" value="${old?.next || addMonths(isoToday().slice(0, 8) + '01', 1)}"></label>
       <div class="note" id="result" role="status"></div>
-      <p class="soft small">Die Berechnung nimmt an, dass der Zinssatz gleich bleibt und Sie jeden Monat pünktlich zahlen. Der gesetzliche Zinssatz gilt für Verbraucher im Verzug und ändert sich zum 1. Januar und 1. Juli. Eine Ratenzahlung gilt erst, wenn der Gläubiger zustimmt.</p>
+      <p class="soft small">Die Berechnung nimmt an, dass der Zinssatz gleich bleibt und Sie jeden Monat pünktlich zahlen. Der gesetzliche Zinssatz gilt für Verbraucher im Verzug und ändert sich zum 1. Januar und 1. Juli. Die Inkassokosten sind nach dem Rechtsanwaltsvergütungsgesetz für unbestrittene Forderungen berechnet, ohne Umsatzsteuer. In schwierigen Fällen kann mehr erlaubt sein, oft wird weniger verlangt. Es gilt, was im Schreiben steht. Eine Ratenzahlung gilt erst, wenn der Gläubiger zustimmt.</p>
       <div class="foot"><div><button class="main" type="submit">Ratenplan speichern</button></div></div></form>`;
   const f = $('#rf');
   f.mode.value = was?.percent ? 'own' : 'none';
+  // Kommt der Brief vom Inkassodienst, stecken dessen Kosten schon im Betrag. Neu ist nur die Gebühr für die Ratenvereinbarung.
+  f.feeMode.value = !old ? (d.via ? 'settle' : 'none') : old.count ? (was?.perRate ? 'own' : 'none') : was?.feeMode || (was?.fee || was?.perRate ? 'own' : 'none');
   const money = (v) => (v.trim() ? toCents(v) : 0);
   const readCosts = () => {
     const legal = legalRate(f.first.value || isoToday());
@@ -364,11 +368,16 @@ function rates(id) {
     $('#own').hidden = f.mode.value !== 'own';
     const raw = f.percent.value.trim().replace(/\s*%$/, '').replace(',', '.');
     const percent = f.mode.value === 'legal' ? legal.percent : f.mode.value === 'none' ? 0 : /^\d{1,2}(\.\d{1,3})?$/.test(raw) ? +raw : null;
-    return { percent, fee: money(f.fee.value), perRate: money(f.perRate.value) };
+    const m = f.feeMode.value, own = m === 'own', law = m === 'settle' || m === 'both', claim = toCents(f.claim.value), fees = claim > 0 ? collectionFees(claim) : null;
+    f.feeMode.options[1].textContent = `Inkasso: nur Ratenvereinbarung${fees ? `, ${euro(fees.settle)}` : ''}`;
+    f.feeMode.options[2].textContent = `Inkasso: alle Kosten${fees ? `, ${euro(fees.both)}` : ''}`;
+    $('#ownFee').hidden = !own; $('#claim').hidden = $('#feeNote').hidden = !law;
+    $('#feeNote').textContent = m === 'settle' ? 'Üblicher gesetzlicher Höchstbetrag, wenn die Inkassokosten schon im offenen Betrag stecken.' : 'Üblicher gesetzlicher Höchstbetrag. Nur wählen, wenn im offenen Betrag noch keine Inkassokosten stecken.';
+    return { percent, fee: law ? fees && fees[m] : own ? money(f.fee.value) : 0, perRate: own ? money(f.perRate.value) : 0, feeMode: m, claim: law ? claim : null };
   };
   // Zuletzt gewählt wurde entweder eine Laufzeit (months) oder eine Rate (rate), das andere ergibt sich daraus
   const show = (from) => {
-    const c = readCosts(), bad = c.percent == null ? 'Bitte den Zinssatz als Zahl eingeben, zum Beispiel 5,5.' : c.fee == null || c.perRate == null ? 'Bitte die Gebühr als Betrag eingeben, zum Beispiel 25,00.' : '';
+    const c = readCosts(), bad = c.percent == null ? 'Bitte den Zinssatz als Zahl eingeben, zum Beispiel 5,5.' : c.fee == null && c.feeMode !== 'own' ? 'Bitte die ursprüngliche Forderung als Betrag eingeben, zum Beispiel 300,00.' : c.fee == null || c.perRate == null ? 'Bitte die Gebühr als Betrag eingeben, zum Beispiel 25,00.' : '';
     const terms = bad ? [] : TERMS.filter((n) => n <= 3 || total / n >= 500).map((n) => [n, rateFor(total, n, c)]); // Raten unter 5 Euro sind nicht üblich
     if (months && !bad) rate = rateFor(total, months, c);
     sim = !bad && rate > 0 ? simulate(total, rate, c) : null;
@@ -384,8 +393,8 @@ function rates(id) {
   };
   f.rate.oninput = () => { months = 0; rate = toCents(f.rate.value) || 0; show('rate'); };
   f.months.oninput = () => { months = /^\d{1,3}$/.test(f.months.value.trim()) && +f.months.value <= 600 ? +f.months.value : 0; rate = 0; show('months'); };
-  for (const x of [f.percent, f.fee, f.perRate]) x.oninput = () => show();
-  f.mode.onchange = f.first.onchange = () => show();
+  for (const x of [f.percent, f.fee, f.perRate, f.claim]) x.oninput = () => show();
+  f.mode.onchange = f.feeMode.onchange = f.first.onchange = () => show();
   if (old) rate = old.rate;
   show();
   f.onsubmit = async (e) => {
