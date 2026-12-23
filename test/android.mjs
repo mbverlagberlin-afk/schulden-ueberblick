@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process'; import { createServer } from 'node:http'; import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'; import assert from 'node:assert/strict'; import { _android } from 'playwright';
 const [oldApk, newApk] = process.argv.slice(2), PKG = 'de.onemultimedia.schulden', out = 'test/out'; mkdirSync(out, { recursive: true });
-const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7 }); const sh = (c) => adb('shell', c).toString().trim();
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7, timeout: 9e4 }); const sh = (c) => adb('shell', c).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, fn, ms = 60000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(700); } throw new Error(`Zeit abgelaufen: ${what} ${last?.message ?? ''}`); }
 const shot = (n) => writeFileSync(`${out}/${n}.png`, adb('exec-out', 'screencap', '-p'));
@@ -28,7 +28,7 @@ const ok = (t) => console.log('ok  ' + t);
 setTimeout(() => { console.log('FEHLER Zeitlimit von 6 Minuten erreicht'); process.exit(1); }, 36e4);
 if (!newApk) {
   const standing = () => !!sh(`pidof ${PKG} || true`) && focus().includes(PKG);
-  const crashLog = () => adb('logcat', '-b', 'crash', '-d').toString().trim();
+  const crashLog = () => adb('logcat', '-b', 'crash', '-d').toString().split('\n').filter((l) => l.includes(PKG)).join('\n');
   const report = (what) => {
     const log = adb('logcat', '-b', 'all', '-d').toString().split('\n').filter((l) => (l.includes(PKG) || /lmkd|lowmemorykiller|AndroidRuntime|am_kill|am_proc_died|wm_finish/i.test(l)) && !/dex2oat|artd/.test(l));
     console.log(`${what}, Prozess: ${sh(`pidof ${PKG} || true`) || 'keiner'}, ${focus()}\n${crashLog().slice(0, 3000)}\n${log.slice(-60).map((l) => l.slice(0, 260)).join('\n')}`);
@@ -38,7 +38,11 @@ if (!newApk) {
   for (let i = 1; i <= 8; i++) {
     try { adb('uninstall', PKG); } catch { /* war nicht installiert */ }
     adb('install', oldApk); adb('logcat', '-b', 'all', '-c');
-    sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(4000);
+    sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(2000);
+    // Play-Dienste neu starten: Die App darf nicht mitgerissen werden
+    if (sh('dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider || true').includes(PKG)) { bad++; console.log(`FEHLER Verbindung zum Google-Schriftdienst bei Start ${i}`); }
+    if (i % 2) sh('am crash com.google.android.gms || true');
+    await sleep(3000);
     if (crashLog() || !standing()) { bad++; report(`FEHLER beim Start nach Installation ${i}`); }
   }
   for (let i = 1; i <= 10; i++) {
