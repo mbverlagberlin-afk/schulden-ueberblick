@@ -105,7 +105,8 @@ try {
     await p.getByText(text).scrollIntoViewIfNeeded(); await sleep(500);
     await until(`${name} antippen`, () => tapOn(new RegExp(`(text|content-desc)="[^"]*${text}`)), 30000);
     await until(name, other, 20000); console.log('    ' + focus());
-    sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
+    await sleep(1500); sh('am force-stop com.android.chrome');
+    await until('zurück in der App', async () => { if (focus().includes(PKG)) return true; sh(`am start -n ${PKG}/.MainActivity`); await sleep(1500); return focus().includes(PKG); });
   }
   await p.locator('[data-back]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Telefon und Browser');
 
