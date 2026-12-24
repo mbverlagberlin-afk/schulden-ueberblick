@@ -101,7 +101,7 @@ try {
   // Hilfe-Links verlassen die App: Nummer im Telefon, Seite im Browser
   await p.locator('.helplink button').click(); const other = () => focus().includes('/') && !focus().includes(PKG);
   for (const [sel, name] of [['a[href^="tel:"]', 'Telefonnummer'], ['a[href^="https:"] >> nth=0', 'Webseite']]) {
-    await p.locator(sel).click(); await until(name, other, 30000); console.log('    ' + focus()); sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
+    p.locator(sel).click({ noWaitAfter: true }).catch(() => {}); /* antwortet erst, wenn die App wieder vorn ist */ await until(name, other, 30000); console.log('    ' + focus()); sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
   }
   await p.locator('[data-back]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Telefon und Browser');
 
