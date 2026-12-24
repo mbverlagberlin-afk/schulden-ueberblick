@@ -98,17 +98,15 @@ try {
   sh('input keyevent 4'); await until('App im Hintergrund', () => !focus().includes(PKG)); ok('Zurück-Taste auf der Startseite verlässt die App');
   sh(`am force-stop ${PKG}`); p = await attach(); await p.waitForSelector('[data-show]'); assert.doesNotMatch(await p.textContent('#app'), /€|\d,\d\d/); shot('4-verborgen'); await p.locator('[data-show]').click(); await p.waitForSelector('.item'); ok('Nach dem Start verborgen, Daten sind nach Neustart noch da');
 
-  // Hilfe-Links verlassen die App: Nummer im Telefon, Seite im Browser
-  await p.locator('.helplink button').click(); const other = () => focus().includes('/') && !focus().includes(PKG);
-  // Echtes Antippen auf dem Bildschirm, denn Playwright wartet sonst auf eine Seite, die in einer anderen App aufgeht
-  for (const [text, name] of [['Online-Beratung der Caritas', 'Webseite'], ['TelefonSeelsorge: 0800', 'Telefonnummer']]) {
+  // Hilfe-Links verlassen die App: Seite im Browser, Nummer im Telefon. Echtes Antippen auf dem Bildschirm und jedes Mal
+  // ein frischer Start, denn Playwright verliert die Verbindung, sobald eine andere App vorn ist.
+  for (const [text, target] of [['Online-Beratung der Caritas', 'com.android.chrome'], ['TelefonSeelsorge: 0800', 'dialer']]) {
+    sh(`am force-stop ${PKG}`); p = await attach(); await p.locator('[data-go="/hilfe"]').click();
     await p.getByText(text).scrollIntoViewIfNeeded(); await sleep(500);
-    await until(`${name} antippen`, () => tapOn(new RegExp(`(text|content-desc)="[^"]*${text}`)), 30000);
-    await until(name, other, 20000); console.log('    ' + focus());
-    await sleep(1500); sh('am force-stop com.android.chrome');
-    await until('zurück in der App', async () => { if (focus().includes(PKG)) return true; sh(`am start -n ${PKG}/.MainActivity`); await sleep(1500); return focus().includes(PKG); });
+    await until(`${text} antippen`, () => tapOn(new RegExp(`(text|content-desc)="[^"]*${text}`)), 30000);
+    await until(text, () => focus().includes(target), 30000);
   }
-  await p.locator('[data-back]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Telefon und Browser');
+  sh('input keyevent 3'); sh(`am force-stop ${PKG}`); p = await attach(); await p.locator('[data-show]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Browser und Telefon');
 
   // Teilen
   await p.locator('[data-go="/mehr"]').click(); await p.locator('[data-exp]').click();
