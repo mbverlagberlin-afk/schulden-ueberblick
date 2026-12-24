@@ -1,8 +1,8 @@
 {
-  "version": "1.7.0",
-  "versionCode": 10700,
-  "apk": "Schuldenblick-1.7.0.apk",
-  "size": 6395827,
-  "sha256": "8773f5f22a4c1732cd36275179e2f86bf872d6e192889c677a245d0d761ba7e2",
-  "notes": "Neues Logo und passende Farben. Beim Eintragen erscheinen Vorschläge für Inkassobüros und Firmen."
+  "version": "1.8.0",
+  "versionCode": 10800,
+  "apk": "Schuldenblick-1.8.0.apk",
+  "size": 6396719,
+  "sha256": "5c2d3bba51e2d905f46dc0217780329196e816ce37e3399866b8209c384f3c96",
+  "notes": "Neue Seite mit kostenlosen Hilfsangeboten: Beratungsstellen, Inkasso-Check, Hilfe bei Post vom Gericht."
 }
