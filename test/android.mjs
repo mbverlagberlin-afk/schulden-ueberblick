@@ -101,7 +101,11 @@ try {
   // Hilfe-Links verlassen die App: Nummer im Telefon, Seite im Browser
   await p.locator('.helplink button').click(); const other = () => focus().includes('/') && !focus().includes(PKG);
   for (const [sel, name] of [['a[href^="tel:"]', 'Telefonnummer'], ['a[href^="https:"] >> nth=0', 'Webseite']]) {
-    p.locator(sel).click({ noWaitAfter: true }).catch(() => {}); /* antwortet erst, wenn die App wieder vorn ist */ await until(name, other, 30000); console.log('    ' + focus()); sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
+    p.locator(sel).click({ noWaitAfter: true }).catch((e) => console.log('    Klick: ' + e.message.split('\n')[0])); // antwortet erst, wenn die App wieder vorn ist
+    await until(name, other, 20000).catch((e) => {
+      console.log('    Browser im Testgerät: ' + sh('cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://www.caritas.de || true').replace(/\s+/g, ' '));
+      console.log(adb('logcat', '-d').toString().split('\n').filter((l) => /ActivityTaskManager: START|Capacitor|chromium|ActivityNotFound/.test(l)).slice(-25).map((l) => '    rror? ' + l.slice(0, 230)).join('\n')); throw e;
+    }); console.log('    ' + focus()); sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
   }
   await p.locator('[data-back]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Telefon und Browser');
 
