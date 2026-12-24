@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0",
-  "versionCode": 10500,
-  "apk": "Schuldenblick-1.5.0.apk",
-  "size": 6395036,
-  "sha256": "cf251c376be4522dda3f20c5c15fa903a40d2be6f5895c801f7033310b139927",
-  "notes": "Neuer Name: Aus OneSaldo wird Schuldenblick. Ihre Daten bleiben erhalten."
+  "version": "1.6.0",
+  "versionCode": 10600,
+  "apk": "Schuldenblick-1.6.0.apk",
+  "size": 6396016,
+  "sha256": "6d52ac213a400d3ce7d9bc1b41423f6b7c9833bac9c477f30e4b960151bc494d",
+  "notes": "Neue Startseite: Beträge und Namen sind verborgen, bis Sie auf „Daten anzeigen“ tippen."
 }
