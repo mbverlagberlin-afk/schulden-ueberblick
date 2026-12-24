@@ -2,6 +2,9 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.6.0
+- Neue Startseite: Beträge und Namen sind verborgen, bis Sie auf „Daten anzeigen“ tippen.
+
 ## 1.5.0
 - Neuer Name: Aus OneSaldo wird Schuldenblick. Ihre Daten bleiben erhalten.
 

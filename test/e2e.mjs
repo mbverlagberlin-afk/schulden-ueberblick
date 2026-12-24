@@ -69,9 +69,17 @@ try {
   await p.selectOption('[name=mode]', 'own'); await p.fill('[name=percent]', 'abc'); assert.match(await p.textContent('#result'), /als Zahl/); await p.fill('[name=percent]', '5,5');
   await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); assert.match(await p.textContent('.hist'), /Zinsen und Gebühren laut Ratenplan/); await p.waitForTimeout(3600); await p.evaluate(() => scrollTo(0, 250)); await p.screenshot({ path: `${out}/ui-zins3.png` });
   await p.click('[data-noplan]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => /1\.100,00/.test(document.querySelector('.sum strong').textContent));
+  // Verborgene Startseite: weder Beträge noch Namen, auch nach Neuladen, auf Unterseiten und nach längerer Pause
+  const veiled = async () => { await p.waitForSelector('[data-show]'); const t = await p.textContent('#app'); assert.doesNotMatch(t, /€|\d|GmbH|Stadtwerke|Telekom|Vodafone/); };
+  await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list'); const sub = await p.getAttribute('.item', 'data-go'); await p.screenshot({ path: `${out}/ui-offen.png` });
+  await p.click('[data-hide]'); await veiled(); await p.screenshot({ path: `${out}/ui-verborgen.png` });
+  for (const h of [sub, sub.replace('schuld', 'raten')]) { await p.goto('http://localhost:8099/#' + h); await veiled(); }
+  await p.reload(); await veiled(); await p.click('[data-show]'); await p.waitForSelector('[data-term]'); await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list');
+  const away = (ms) => p.evaluate((ms) => { const real = Date.now; let h = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); h = false; Date.now = () => real() + ms; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; }, ms);
+  await away(5000); assert.equal(await p.locator('.list').count() > 0, true); await away(31000); await veiled();
   assert.deepEqual(ext, [], 'keine Anfragen an fremde Server');
   await ctx.setOffline(false);
   const st = await ctx.storageState({ indexedDB: true });
-  const w = await (await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', storageState: st })).newPage(); await w.goto('http://localhost:8099/'); await w.waitForSelector('.list'); await w.screenshot({ path: `${out}/ui-windows.png` });
+  const w = await (await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', storageState: st })).newPage(); await w.goto('http://localhost:8099/'); await w.click('[data-show]'); await w.waitForSelector('.list'); await w.screenshot({ path: `${out}/ui-windows.png` });
 } catch (e) { fails++; console.log(e.message); } finally { await b.close(); srv.kill(); }
 console.log(fails ? `${fails} Fehler` : 'ALLES OK'); process.exit(fails ? 1 : 0);

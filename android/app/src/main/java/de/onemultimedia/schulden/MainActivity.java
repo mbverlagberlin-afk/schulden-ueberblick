@@ -1,5 +1,6 @@
 package de.onemultimedia.schulden;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.webkit.WebView;
@@ -20,6 +21,8 @@ public class MainActivity extends BridgeActivity {
         Flavor.registerPlugins(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        // Keine Vorschau mit Beträgen in der Liste der zuletzt benutzten Apps
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false);
         if (savedInstanceState == null) deleteTemporaryCopies();
 
         getOnBackPressedDispatcher().addCallback(

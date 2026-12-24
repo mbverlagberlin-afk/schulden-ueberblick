@@ -13,6 +13,7 @@ const day = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : 'u
 const uid = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 let debts = [], draft = null, sort = localStorage.getItem('sort') || 'amount', busy = false;
+let shown = false, leftAt = 0; // Beträge und Namen sind erst nach dem Antippen zu sehen
 const byId = (id) => debts.find((d) => d.id === id);
 
 function toast(msg) {
@@ -57,6 +58,20 @@ function item(d) {
   const meta = [d.via && 'über ' + esc(d.via), `Stand ${day(s.asOf)}`, s.done ? '' : dueText(d), !s.done && age > 180 ? 'älter als 6 Monate' : ''].filter(Boolean).join(' · ');
   return `<li><button class="item" data-go="/schuld/${d.id}"><b>${esc(d.creditor)}</b><b class="num">${s.done ? 'erledigt' : euro(s.open)}</b><span class="meta">${meta}</span></button></li>`;
 }
+const EYE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+const FOOT = '<div class="foot three"><div><button class="main" data-cam>Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>';
+const BRAND = '<img class="logo" src="icons/icon-192.png" alt=""><h1 class="brand">Schulden<span>blick</span></h1>';
+function wireHome() { onClick('[data-manual]', () => manual()); onClick('[data-update]', installUpdate); wirePick(null); }
+/** Neutrale Startseite: Wer mit aufs Handy schaut, sieht weder Beträge noch Namen. */
+function cover() {
+  app.innerHTML = `
+    <div class="bar">${BRAND}<button class="plain" data-go="/mehr">Mehr</button></div>
+    ${updateNote()}
+    <div class="cover"><span class="covereye">${EYE}<path d="M4 20 20 4"/></svg></span><h2>Ihre Daten sind verborgen</h2><button data-show>Daten anzeigen</button></div>
+    ${FOOT}`;
+  onClick('[data-show]', () => { shown = true; render(); });
+  wireHome();
+}
 function home() {
   const t = totals(debts), open = debts.filter((d) => !summary(d).done), done = debts.filter((d) => summary(d).done);
   const cmp = { amount: (a, b) => summary(b).open - summary(a).open, due: (a, b) => (planStatus(a)?.next || a.due || '9').localeCompare(planStatus(b)?.next || b.due || '9'), age: (a, b) => summary(a).asOf.localeCompare(summary(b).asOf), name: (a, b) => a.creditor.localeCompare(b.creditor, 'de') }[sort];
@@ -64,7 +79,7 @@ function home() {
   const plans = open.map(planStatus).filter(Boolean), monthly = plans.reduce((x, y) => x + y.amount, 0);
   const court = open.filter((d) => ['mahnbescheid', 'vollstreckung'].includes(d.kind) && daysBetween(d.entries.reduce((m, e) => (e.date > m ? e.date : m), ''), isoToday()) <= 21);
   app.innerHTML = `
-    <div class="bar"><img class="logo" src="icons/icon-192.png" alt=""><h1 class="brand">Schulden<span>blick</span></h1><button class="plain" data-go="/mehr">Mehr</button></div>
+    <div class="bar">${BRAND}${debts.length ? `<button class="plain eye" data-hide aria-label="Daten verbergen">${EYE}</svg></button>` : ''}<button class="plain" data-go="/mehr">Mehr</button></div>
     ${updateNote()}
     ${debts.length ? `
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
@@ -78,11 +93,10 @@ function home() {
     : `<div class="sum"><strong>Noch nichts eingetragen</strong></div>
       <p>Fotografieren Sie einen Brief, und die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus. Oder tragen Sie alles von Hand ein.</p>
       <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>`}
-    <div class="foot three"><div><button class="main" data-cam>Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>`;
+    ${FOOT}`;
   $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
-  onClick('[data-manual]', () => manual());
-  onClick('[data-update]', installUpdate);
-  wirePick(null);
+  onClick('[data-hide]', () => { shown = false; render(); });
+  wireHome();
 }
 
 function onClick(sel, fn) { app.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b))); }
@@ -209,7 +223,7 @@ function review() {
       : !v.date ? ['date', 'Bitte das Datum eintragen.'] : v.date > isoToday() ? ['date', 'Das Datum liegt in der Zukunft.'] : null;
     if (problem) { $('#err').textContent = problem[1]; $('#err').hidden = false; f[problem[0]].classList.add('check'); f[problem[0]].focus(); return; }
     busy = true;
-    try { const id = await store(v, amount); draft = null; go('/schuld/' + id, true); toast('Gespeichert'); }
+    try { const id = await store(v, amount); draft = null; shown = true; go('/schuld/' + id, true); toast('Gespeichert'); }
     catch (err) { console.error(err); toast('Speichern fehlgeschlagen. Ist der Speicher des Geräts voll?'); }
     finally { busy = false; }
   };
@@ -513,10 +527,16 @@ $('#imp').onchange = async (e) => {
 function render() {
   if (dlg.open) dlg.close();
   const [, page, id] = location.hash.slice(1).split('/');
-  ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, raten: () => rates(id), datenschutz: privacy }[page] || home)();
+  const secret = !['seiten', 'pruefen', 'mehr', 'datenschutz'].includes(page);
+  if (secret && !shown && debts.length) cover(); else ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, raten: () => rates(id), datenschutz: privacy }[page] || home)();
   onClick('[data-go]', (b) => go(b.dataset.go));
   onClick('[data-back]', () => (history.length > 1 ? history.back() : go('/', true)));
 }
+// Nach einer halben Minute in einer anderen App ist wieder alles verborgen
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { leftAt = Date.now(); return; }
+  if (shown && leftAt && Date.now() - leftAt > 30000) { shown = false; if (!/^#\/(seiten|pruefen|mehr|datenschutz)/.test(location.hash)) render(); }
+});
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
 reload().then(render).then(() => checkUpdate(false)).catch((e) => { console.error(e); app.innerHTML = '<div class="note warn">Der Speicher dieses Browsers ist gesperrt. Im privaten Modus funktioniert die App nicht.</div>'; });
 if (!cap && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

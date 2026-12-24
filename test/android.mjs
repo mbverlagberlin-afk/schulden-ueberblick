@@ -96,7 +96,7 @@ try {
   await p.locator('button[type=submit]').click(); await p.waitForSelector('.hist'); await sleep(1000); shot('4-gespeichert');
   sh('input keyevent 4'); await until('Übersicht', () => p.locator('.item').isVisible());
   sh('input keyevent 4'); await until('App im Hintergrund', () => !focus().includes(PKG)); ok('Zurück-Taste auf der Startseite verlässt die App');
-  sh(`am force-stop ${PKG}`); p = await attach(); await p.waitForSelector('.item'); ok('Daten sind nach Neustart noch da');
+  sh(`am force-stop ${PKG}`); p = await attach(); await p.waitForSelector('[data-show]'); assert.doesNotMatch(await p.textContent('#app'), /€|\d,\d\d/); shot('4-verborgen'); await p.locator('[data-show]').click(); await p.waitForSelector('.item'); ok('Nach dem Start verborgen, Daten sind nach Neustart noch da');
 
   // Teilen
   await p.locator('[data-go="/mehr"]').click(); await p.locator('[data-exp]').click();
@@ -111,7 +111,7 @@ try {
   goodHash = true; await p.locator('[data-check]').click(); await p.locator('dialog [value=yes]').click();
   await until('Update installiert', async () => { if (version() === '1.0.1') return true; if (!focus().includes(PKG + '/')) { shot('6-update'); tapOn(/text="(Update|UPDATE|Install|Aktualisieren)"/); } return false; }, 120000);
   ok('Update auf 1.0.1 installiert'); await sleep(3000);
-  p = await attach(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
+  p = await attach(); await p.locator('[data-show]').click(); await p.waitForSelector('.item'); assert.match(await p.textContent('.item'), /249,89/); assert.equal(await p.locator('[data-update]').count(), 0); shot('7-nach-update'); ok('Daten nach dem Update erhalten');
   console.log('ALLES OK');
 } catch (e) { console.log('FEHLER', e.stack, '\nFokus:', focus()); try { shot('fehler'); sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1'); console.log('Oberfläche:', [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).filter((x) => /clickable="true"/.test(x)).map((x) => (x.match(/ (text|resource-id|content-desc)="[^"]+"/g) || []).join('')).join(' | ').slice(0, 1500)); const log = adb('logcat', '-d', '-t', '4000').toString(); writeFileSync(`${out}/logcat.txt`, log); console.log(log.split('\n').filter((l) => /E AndroidRuntime|F DEBUG|F libc|Capacitor|W Updater|chromium|schulden.* died|Killing.*schulden/.test(l)).slice(-70).join('\n')); } catch { /* egal */ } process.exitCode = 1; }
 finally { await device?.close().catch(() => {}); srv.close(); process.exit(); }

@@ -96,3 +96,6 @@ main:has(.foot.three) { padding-bottom: calc(var(--bot) + 11rem); } main:has(.fo
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; } .card .line { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
 .late { color: var(--warn); }
 .term[aria-pressed=true] { background: var(--act-bg); box-shadow: inset 4px 0 var(--act); }
+.cover { text-align: center; padding: 14vh 0 2rem; } .cover h2 { margin: 1rem 0 1.25rem; font-size: 1.25rem; } .cover button { min-width: 14rem; }
+.covereye { display: inline-grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; background: var(--act-bg); color: var(--act); } .covereye svg { width: 2.75rem; height: 2.75rem; }
+.eye { padding: .6rem; display: inline-grid; place-items: center; }
