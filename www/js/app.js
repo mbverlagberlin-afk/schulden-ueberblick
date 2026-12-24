@@ -68,7 +68,7 @@ function cover() {
   app.innerHTML = `
     <div class="bar">${BRAND}<button class="plain" data-go="/mehr">Mehr</button></div>
     ${updateNote()}
-    <div class="cover"><span class="covereye">${EYE}<path d="M4 20 20 4"/></svg></span><h2>Ihre Daten sind verborgen</h2><button data-show>Daten anzeigen</button></div>
+    <div class="cover"><span class="covereye">${EYE}<path d="M4 20 20 4"/></svg></span><h2>Ihre Daten sind verborgen</h2><button data-show>Daten anzeigen</button><p><button class="plain" data-go="/hilfe">Hilfe bei Schulden</button></p></div>
     ${FOOT}`;
   onClick('[data-show]', () => { shown = true; render(); });
   wireHome();
@@ -86,7 +86,7 @@ function home() {
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
         <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span>
         ${monthly ? `<p><b class="num">${euro(monthly)}</b> Raten im Monat (${plans.length} ${plans.length === 1 ? 'Ratenplan' : 'Ratenpläne'})</p>` : ''}</div>
-      ${court.map((d) => `<div class="note warn"><p><b>${esc(KINDS[d.kind])}: ${esc(d.creditor)}</b></p><p>Ab der Zustellung haben Sie nur zwei Wochen für einen ${d.kind === 'mahnbescheid' ? 'Widerspruch' : 'Einspruch'}. Maßgeblich ist das Datum auf dem gelben Umschlag.</p></div>`).join('')}
+      ${court.map((d) => `<div class="note warn"><p><b>${esc(KINDS[d.kind])}: ${esc(d.creditor)}</b></p><p>Ab der Zustellung haben Sie nur zwei Wochen für einen ${d.kind === 'mahnbescheid' ? 'Widerspruch' : 'Einspruch'}. Maßgeblich ist das Datum auf dem gelben Umschlag.</p><button data-go="/hilfe">Hilfe finden</button></div>`).join('')}
       ${open.length ? `<div class="listhead"><h2>Offene Schulden</h2><select id="sort" aria-label="Sortieren">
         ${[['amount', 'Höchster Betrag'], ['due', 'Nächste Frist'], ['age', 'Ältester Stand'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <ul class="list">${open.map(item).join('')}</ul>` : '<div class="note ok">Alle eingetragenen Schulden sind erledigt.</div>'}
@@ -94,6 +94,7 @@ function home() {
     : `<div class="sum"><strong>Noch nichts eingetragen</strong></div>
       <p>Fotografieren Sie einen Brief, und die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus. Oder tragen Sie alles von Hand ein.</p>
       <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>`}
+    <p class="helplink"><button class="plain" data-go="/hilfe">Hilfe bei Schulden</button></p>
     ${FOOT}`;
   $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
   onClick('[data-hide]', () => { shown = false; render(); });
@@ -490,6 +491,30 @@ async function installUpdate() {
 }
 
 // ---------- Datenschutz ----------
+// Nur gemeinnützige oder staatliche Angebote, keine Kreditvermittler oder bezahlten Schuldenregulierer
+const HELP = [
+  ['Beratung', [
+    ['https://www.meine-schulden.de/beratungsstellen', 'Beratungsstelle in der Nähe finden', 'Suche nach Postleitzahl, von der Bundesarbeitsgemeinschaft Schuldnerberatung. Die meisten Stellen beraten kostenlos.'],
+    ['https://www.caritas.de/hilfeundberatung/onlineberatung/schuldnerberatung/start', 'Online-Beratung der Caritas', 'Kostenlos und anonym.'],
+  ]],
+  ['Inkasso prüfen', [
+    ['https://www.verbraucherzentrale.de/inkasso-check-start', 'Inkasso-Check der Verbraucherzentrale', 'Zeigt, ob Sie zahlen müssen und ob die Kosten stimmen.'],
+    ['https://www.verbraucherzentrale.de/schwarzliste-inkasso', 'Gefälschte Inkasso-Schreiben erkennen', 'Liste der Verbraucherzentrale mit bekannten Betrugsschreiben.'],
+  ]],
+  ['Post vom Gericht', [
+    ['https://www.verbraucherzentrale.de/infothek/mahnbescheid-bekommen', 'Mahnbescheid bekommen: was tun?', 'Erklärung der Verbraucherzentrale.'],
+    ['https://service.justiz.de/beratungshilfe/beratungshilfeschein', 'Beratungshilfe beantragen', 'Anwaltliche Beratung bei geringem Einkommen, Antrag beim Amtsgericht.'],
+  ]],
+  ['Wenn alles zu viel wird', [
+    ['tel:08001110111', 'TelefonSeelsorge: 0800 1110111', 'Kostenlos, anonym und rund um die Uhr. Auch unter 0800 1110222 und 116123.'],
+  ]],
+];
+function help() {
+  app.innerHTML = `
+    <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Hilfe bei Schulden</h1></div>
+    ${HELP.map(([title, links]) => `<h2>${title}</h2><ul class="list">${links.map(([url, name, text]) => `<li><a class="item" href="${url}" ${url.startsWith('tel:') ? '' : 'target="_blank" rel="noopener"'}><b>${name}</b><b aria-hidden="true">${url.startsWith('tel:') ? '✆' : '↗'}</b><span class="meta">${text}</span></a></li>`).join('')}</ul>`).join('')}
+    <p class="soft small" style="margin-top:1.25rem">Die Links öffnen Seiten anderer Anbieter im Browser. Ihre Daten aus der App werden dabei nicht übertragen.</p>`;
+}
 function privacy() {
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Datenschutz</h1></div>
@@ -523,7 +548,7 @@ function more() {
     <h2>Liste weitergeben</h2><p class="soft">Eine Tabelle für Excel, zum Beispiel für die Schuldnerberatung.</p><button data-csv style="width:100%" ${debts.length ? '' : 'disabled'}>Liste als Tabelle (CSV)</button>
     <h2>Sicherung</h2><p class="soft">Alle Daten liegen nur auf diesem Gerät. Geht es verloren, hilft nur eine Sicherung. Die Datei ist nicht verschlüsselt, bewahren Sie sie gut auf.</p>
     <div class="row"><button data-exp ${debts.length ? '' : 'disabled'}>Sicherung erstellen</button><button data-imp>Sicherung einspielen</button></div>
-    <h2>Kostenlose Hilfe</h2><p>Schuldnerberatung gibt es kostenlos bei Caritas, Diakonie, AWO, Verbraucherzentralen und vielen Städten. Bei Post vom Gericht oder Gerichtsvollzieher sollten Sie sich sofort melden.</p>
+    <h2>Kostenlose Hilfe</h2><p>Schuldnerberatung gibt es kostenlos bei Caritas, Diakonie, AWO, Verbraucherzentralen und vielen Städten. Bei Post vom Gericht oder Gerichtsvollzieher sollten Sie sich sofort melden.</p><button data-go="/hilfe" style="width:100%">Hilfsangebote ansehen</button>
     ${updater ? `<h2>Updates</h2><label class="tick"><input type="checkbox" id="auto" ${localStorage.getItem('autoUpdate') === 'off' ? '' : 'checked'}>Täglich nach Updates suchen</label><button data-check style="width:100%">Jetzt nach Updates suchen</button>` : ''}
     <h2>Über die App</h2><p>Schuldenblick ${esc(VERSION)} von OneBerlinMedia</p>
     <div class="row"><button data-go="/datenschutz">Datenschutz</button><button data-imprint>Impressum</button></div>
@@ -557,15 +582,15 @@ $('#imp').onchange = async (e) => {
 function render() {
   if (dlg.open) dlg.close();
   const [, page, id] = location.hash.slice(1).split('/');
-  const secret = !['seiten', 'pruefen', 'mehr', 'datenschutz'].includes(page);
-  if (secret && !shown && debts.length) cover(); else ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, raten: () => rates(id), datenschutz: privacy }[page] || home)();
+  const secret = !['seiten', 'pruefen', 'mehr', 'hilfe', 'datenschutz'].includes(page);
+  if (secret && !shown && debts.length) cover(); else ({ seiten: pages, pruefen: review, schuld: () => detail(id), mehr: more, raten: () => rates(id), datenschutz: privacy, hilfe: help }[page] || home)();
   onClick('[data-go]', (b) => go(b.dataset.go));
   onClick('[data-back]', () => (history.length > 1 ? history.back() : go('/', true)));
 }
 // Nach einer halben Minute in einer anderen App ist wieder alles verborgen
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { leftAt = Date.now(); return; }
-  if (shown && leftAt && Date.now() - leftAt > 30000) { shown = false; if (!/^#\/(seiten|pruefen|mehr|datenschutz)/.test(location.hash)) render(); }
+  if (shown && leftAt && Date.now() - leftAt > 30000) { shown = false; if (!/^#\/(seiten|pruefen|mehr|hilfe|datenschutz)/.test(location.hash)) render(); }
 });
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
 reload().then(render).then(() => checkUpdate(false)).catch((e) => { console.error(e); app.innerHTML = '<div class="note warn">Der Speicher dieses Browsers ist gesperrt. Im privaten Modus funktioniert die App nicht.</div>'; });

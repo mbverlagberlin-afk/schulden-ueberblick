@@ -74,6 +74,11 @@ try {
   await p.fill('[name=creditor]', 'zala'); await p.click('.sug button:has-text("Zalando")'); assert.equal(await p.inputValue('[name=creditor]'), 'Zalando'); assert.equal(await p.locator('.sug button:visible').count(), 0);
   await p.click('[name=via]'); await p.locator('.sug button:visible').first().waitFor(); await p.screenshot({ path: `${out}/ui-vorschlag.png` }); await p.fill('[name=via]', 'pair'); await p.click('.sug button:visible'); assert.equal(await p.inputValue('[name=via]'), 'PAIR Finance');
   await p.fill('[name=via]', 'Ganz anderes Büro'); assert.equal(await p.locator('.sug button:visible').count(), 0);
+  // Hilfsangebote: von der Startseite und aus „Mehr“ erreichbar, nur https oder Telefon
+  await p.goto('http://localhost:8099/#/mehr'); await p.click('[data-go="/hilfe"]'); await p.waitForSelector('a.item'); await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list');
+  await p.locator('.helplink button').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/ui-unten.png` }); await p.click('.helplink button'); await p.waitForSelector('a.item');
+  const links = await p.$$eval('a.item', (x) => x.map((a) => [a.href, a.target])); assert.equal(links.length, 7); for (const [h, t] of links) assert.ok(/^tel:\d+$/.test(h) || (h.startsWith('https://') && t === '_blank'), h);
+  await p.screenshot({ path: `${out}/ui-hilfe.png`, fullPage: true });
   // Verborgene Startseite: weder Beträge noch Namen, auch nach Neuladen, auf Unterseiten und nach längerer Pause
   const veiled = async () => { await p.waitForSelector('[data-show]'); const t = await p.textContent('#app'); assert.doesNotMatch(t, /€|\d|GmbH|Stadtwerke|Telekom|Vodafone/); };
   await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list'); const sub = await p.getAttribute('.item', 'data-go'); await p.screenshot({ path: `${out}/ui-offen.png` });

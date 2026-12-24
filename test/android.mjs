@@ -98,6 +98,13 @@ try {
   sh('input keyevent 4'); await until('App im Hintergrund', () => !focus().includes(PKG)); ok('Zurück-Taste auf der Startseite verlässt die App');
   sh(`am force-stop ${PKG}`); p = await attach(); await p.waitForSelector('[data-show]'); assert.doesNotMatch(await p.textContent('#app'), /€|\d,\d\d/); shot('4-verborgen'); await p.locator('[data-show]').click(); await p.waitForSelector('.item'); ok('Nach dem Start verborgen, Daten sind nach Neustart noch da');
 
+  // Hilfe-Links verlassen die App: Nummer im Telefon, Seite im Browser
+  await p.locator('.helplink button').click(); const other = () => focus().includes('/') && !focus().includes(PKG);
+  for (const [sel, name] of [['a[href^="tel:"]', 'Telefonnummer'], ['a[href^="https:"] >> nth=0', 'Webseite']]) {
+    await p.locator(sel).click(); await until(name, other, 30000); console.log('    ' + focus()); sh(`am start -n ${PKG}/.MainActivity`); await until('zurück in der App', () => focus().includes(PKG));
+  }
+  await p.locator('[data-back]').click(); await p.waitForSelector('.item'); ok('Hilfe-Links öffnen Telefon und Browser');
+
   // Teilen
   await p.locator('[data-go="/mehr"]').click(); await p.locator('[data-exp]').click();
   await until('Teilen-Fenster', () => /chooser|resolver|intentresolver/i.test(focus()), 30000); shot('5-teilen'); ok('Sicherung lässt sich teilen');

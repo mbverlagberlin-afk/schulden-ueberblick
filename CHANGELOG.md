@@ -2,6 +2,9 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.8.0
+- Neue Seite mit kostenlosen Hilfsangeboten: Beratungsstellen, Inkasso-Check, Hilfe bei Post vom Gericht.
+
 ## 1.7.0
 - Neues Logo und passende Farben.
 - Beim Eintragen erscheinen Vorschläge für Inkassobüros und Firmen.

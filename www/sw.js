@@ -1,5 +1,5 @@
 // Macht die Web-Version offline nutzbar. Bei Änderungen die Versionsnummer erhöhen.
-const CACHE = 'schulden-1.7.0';
+const CACHE = 'schulden-1.8.0';
 const FILES = ['./', 'app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'js/app.js', 'js/db.js', 'js/model.js', 'js/names.js', 'js/ocr.js', 'js/parse.js', 'js/version.js',
   'vendor/tesseract.esm.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', 'vendor/deu.traineddata'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
