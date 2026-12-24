@@ -69,10 +69,15 @@ try {
   await p.selectOption('[name=mode]', 'own'); await p.fill('[name=percent]', 'abc'); assert.match(await p.textContent('#result'), /als Zahl/); await p.fill('[name=percent]', '5,5');
   await p.click('button[type=submit]'); await p.waitForSelector('[data-rate]'); assert.match(await p.textContent('.hist'), /Zinsen und Gebühren laut Ratenplan/); await p.waitForTimeout(3600); await p.evaluate(() => scrollTo(0, 250)); await p.screenshot({ path: `${out}/ui-zins3.png` });
   await p.click('[data-noplan]'); await p.click('dialog [value=yes]'); await p.waitForFunction(() => /1\.100,00/.test(document.querySelector('.sum strong').textContent));
+  // Vorschläge für Firmen und Inkassobüros
+  await p.goto('http://localhost:8099/#/'); await p.click('[data-manual]'); await p.waitForSelector('#f'); await p.click('[name=creditor]'); await p.locator('.sug button:visible').first().waitFor();
+  await p.fill('[name=creditor]', 'zala'); await p.click('.sug button:has-text("Zalando")'); assert.equal(await p.inputValue('[name=creditor]'), 'Zalando'); assert.equal(await p.locator('.sug button:visible').count(), 0);
+  await p.click('[name=via]'); await p.locator('.sug button:visible').first().waitFor(); await p.screenshot({ path: `${out}/ui-vorschlag.png` }); await p.fill('[name=via]', 'pair'); await p.click('.sug button:visible'); assert.equal(await p.inputValue('[name=via]'), 'PAIR Finance');
+  await p.fill('[name=via]', 'Ganz anderes Büro'); assert.equal(await p.locator('.sug button:visible').count(), 0);
   // Verborgene Startseite: weder Beträge noch Namen, auch nach Neuladen, auf Unterseiten und nach längerer Pause
   const veiled = async () => { await p.waitForSelector('[data-show]'); const t = await p.textContent('#app'); assert.doesNotMatch(t, /€|\d|GmbH|Stadtwerke|Telekom|Vodafone/); };
   await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list'); const sub = await p.getAttribute('.item', 'data-go'); await p.screenshot({ path: `${out}/ui-offen.png` });
-  await p.click('[data-hide]'); await veiled(); await p.screenshot({ path: `${out}/ui-verborgen.png` });
+  await p.click('[data-hide]'); await veiled(); await p.click('[data-manual]'); await p.click('[name=creditor]'); assert.doesNotMatch(await p.textContent('#f'), /\d €/); await p.goto('http://localhost:8099/#/'); await veiled(); await p.screenshot({ path: `${out}/ui-verborgen.png` });
   for (const h of [sub, sub.replace('schuld', 'raten')]) { await p.goto('http://localhost:8099/#' + h); await veiled(); }
   await p.reload(); await veiled(); await p.click('[data-show]'); await p.waitForSelector('[data-term]'); await p.goto('http://localhost:8099/#/'); await p.waitForSelector('.list');
   const away = (ms) => p.evaluate((ms) => { const real = Date.now; let h = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); h = false; Date.now = () => real() + ms; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; }, ms);

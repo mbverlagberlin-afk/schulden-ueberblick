@@ -58,3 +58,16 @@ test('Inkassokosten nach RVG', () => {
   assert.deepEqual(collectionFees(120000), { settle: 6510, both: 20615 });
   assert.equal(collectionFees(5000).both, 2835 + 3605 + 1288);
 });
+
+test('Vorschläge: ohne Doppelte, gleiche Schreibweise wie beim Auslesen, sinnvolle Reihenfolge', async () => {
+  const { suggest, COLLECTOR_NAMES, CREDITOR_NAMES } = await import('../www/js/names.js');
+  const { knownNames } = await import('../www/js/parse.js');
+  for (const [i, l] of [COLLECTOR_NAMES, CREDITOR_NAMES].entries()) {
+    assert.equal(new Set(l.map((x) => x.toLowerCase())).size, l.length);
+    assert.deepEqual(knownNames[i].filter((n) => !l.includes(n)), []);
+  }
+  for (const [q, n] of [['vod', 'Vodafone'], ['telefonica', 'Telefónica (o2)'], ['o2', 'Telefónica (o2)'], ['eon', 'E.ON']]) assert.equal(suggest(CREDITOR_NAMES, q)[0], n);
+  assert.equal(suggest(COLLECTOR_NAMES, 'homburg')[0], 'Bad Homburger Inkasso');
+  assert.deepEqual(suggest(CREDITOR_NAMES, 'Vodafone'), []);
+  assert.deepEqual(suggest(['A', 'B'], '', ['B', 'C']), ['B', 'C', 'A']);
+});

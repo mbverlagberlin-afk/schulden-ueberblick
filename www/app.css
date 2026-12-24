@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   --bg: #eef1f4; --card: #fff; --ink: #17212b; --soft: #566370; --line: #d5dce3; --field: #fff;
-  --act: #0f2f6b; --act-ink: #fff; --act-bg: #d9f3ee; --warn: #9a3412; --warn-bg: #fdebdf; --ok: #2c6e49; --ok-bg: #e0f0e6;
+  --act: #0e4d4a; --act-ink: #fff; --act-bg: #d8f1e8; --warn: #9a3412; --warn-bg: #fdebdf; --ok: #2c6e49; --ok-bg: #e0f0e6;
   --top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --bot: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
@@ -89,7 +89,7 @@ dialog.photo button { margin-left: .75rem; }
 .tick { display: flex; align-items: center; gap: .75rem; min-height: 48px; font-weight: 500; } .tick input { width: 24px; min-height: 24px; height: 24px; margin: 0; accent-color: var(--act); }
 a { color: var(--act); }
 .logo { width: 36px; height: 36px; border-radius: 9px; margin-right: .55rem; }
-.brand { font-size: 1.35rem; letter-spacing: -.01em; } .brand span { color: #0b8570; }
+.brand { font-size: 1.35rem; letter-spacing: -.01em; } .brand span { color: #0b7d62; }
 @media (prefers-color-scheme: dark) { .brand span { color: #3fd6bb; } }
 .foot.three > div { flex-wrap: wrap; } .foot.three .main { flex: 1 0 100%; } .foot.three button:not(.main) { flex: 1 1 9rem; min-height: 48px; }
 main:has(.foot.three) { padding-bottom: calc(var(--bot) + 11rem); } main:has(.foot.three) ~ #toast { bottom: calc(var(--bot) + 10.5rem); }
@@ -99,3 +99,6 @@ main:has(.foot.three) { padding-bottom: calc(var(--bot) + 11rem); } main:has(.fo
 .cover { text-align: center; padding: 14vh 0 2rem; } .cover h2 { margin: 1rem 0 1.25rem; font-size: 1.25rem; } .cover button { min-width: 14rem; }
 .covereye { display: inline-grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; background: var(--act-bg); color: var(--act); } .covereye svg { width: 2.75rem; height: 2.75rem; }
 .eye { padding: .6rem; display: inline-grid; place-items: center; }
+.combo { position: relative; } .sug { position: absolute; left: 0; right: 0; z-index: 4; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.sug[hidden] { display: none; } .sug button { display: block; width: 100%; min-height: 48px; padding: .5rem 1rem; text-align: left; border: 0; border-radius: 0; background: none; font-weight: 500; } .sug button + button { border-top: 1px solid var(--line); }
+.combo { scroll-margin-top: calc(var(--top) + 5rem); }

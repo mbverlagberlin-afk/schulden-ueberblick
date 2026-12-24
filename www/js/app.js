@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, planStatus, simulate, legalRate, settle, collectionFees } from './model.js';
+import { suggest, COLLECTOR_NAMES, CREDITOR_NAMES } from './names.js';
 import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
 
@@ -166,6 +167,31 @@ async function read() {
 }
 
 // ---------- Prüfen und speichern ----------
+/** Vorschlagsliste unter einem Textfeld. Frei eintippen geht immer. */
+function combo(input, names, own) {
+  const box = document.createElement('div'); box.className = 'sug'; box.hidden = true;
+  input.closest('.combo').append(box);
+  const show = () => {
+    const hits = suggest(names, input.value, own);
+    box.innerHTML = hits.map((n) => `<button type="button" tabindex="-1">${esc(n)}</button>`).join('');
+    box.style.top = input.offsetTop + input.offsetHeight + 4 + 'px'; box.hidden = !hits.length;
+  };
+  input.addEventListener('focus', () => {
+    if (!input.value) show();
+    // Wenn die Tastatur offen ist: Feld nach oben holen, falls die Liste sonst verdeckt wäre
+    setTimeout(() => {
+      const room = (window.visualViewport?.height || innerHeight) - input.getBoundingClientRect().bottom;
+      if (document.activeElement === input && room < 300) input.closest('.combo').scrollIntoView({ block: 'start' });
+    }, 400);
+  });
+  input.addEventListener('input', show);
+  input.addEventListener('blur', () => { box.hidden = true; });
+  box.onpointerdown = box.onmousedown = (e) => e.preventDefault(); // Feld behält den Fokus, bis die Auswahl übernommen ist
+  box.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    input.value = b.textContent; input.classList.remove('check'); box.hidden = true; input.dispatchEvent(new Event('change'));
+  };
+}
 function review() {
   if (!draft?.p) return go('/', true);
   const { p, text } = draft;
@@ -177,17 +203,17 @@ function review() {
   const empty = !draft.manual && !p.creditor && !p.amount;
   const amountField = `<label class="amount">Offener Gesamtbetrag in Euro<input name="amount" inputmode="decimal" autocomplete="off" value="${plain(p.amount)}" class="${!draft.manual && !p.amountSure ? 'check' : ''}"></label>
       ${p.amounts.length > 1 ? `<p class="small soft" style="margin-top:-.6rem">Beträge im Brief, zum Übernehmen antippen:</p><div class="chips" style="margin-top:.4rem">${p.amounts.map((a) => `<button type="button" class="num" data-amt="${a}" aria-pressed="${a === p.amount}">${euro(a)}</button>`).join('')}</div>` : ''}`;
-  const creditorField = `<label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(p.creditor || (forced ? forced.creditor : ''))}" class="${!draft.manual && !p.creditor && !forced ? 'check' : ''}"><span class="hint">Bei wem die Schuld entstanden ist</span></label>`;
+  const creditorField = `<div class="combo"><label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(p.creditor || (forced ? forced.creditor : ''))}" class="${!draft.manual && !p.creditor && !forced ? 'check' : ''}"><span class="hint">Bei wem die Schuld entstanden ist</span></label></div>`;
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>${draft.manual ? 'Schuld eintragen' : 'Angaben prüfen'}</h1></div>
     ${draft.pages.length ? `<div class="thumbs">${draft.pages.map((x, i) => `<button data-show="${i}" aria-label="Seite ${i + 1} ansehen"><img src="${x.url}" alt=""></button>`).join('')}</div>` : ''}
     ${draft.manual ? '' : empty || draft.conf < 45 ? `<div class="note warn">Der Text war schwer lesbar. Ein neues Foto bei gutem Licht und direkt von oben hilft, oder Sie füllen die Felder selbst aus.</div>`
       : `<p class="soft">Bitte mit dem Brief vergleichen, vor allem den Betrag. Rot umrandete Felder sind unsicher oder leer.</p>`}
     <form id="f" novalidate>
-      ${debts.length ? `<label>Gehört zu<select name="target"><option value="">Neue Schuld</option>${debts.map((d) => `<option value="${d.id}" ${d.id === target ? 'selected' : ''}>${esc(d.creditor)}${d.via ? ' über ' + esc(d.via) : ''}, ${euro(summary(d).open)}</option>`).join('')}</select>
+      ${debts.length ? `<label>Gehört zu<select name="target"><option value="">Neue Schuld</option>${debts.map((d) => `<option value="${d.id}" ${d.id === target ? 'selected' : ''}>${esc(d.creditor)}${d.via ? ' über ' + esc(d.via) : ''}${shown ? ', ' + euro(summary(d).open) : ''}</option>`).join('')}</select>
         <span class="hint" id="thint"></span></label>` : ''}
       ${draft.manual ? creditorField + amountField : amountField + creditorField}
-      <label>Inkassobüro oder Anwalt<input name="via" autocomplete="off" value="${esc(p.via)}"><span class="hint">Leer lassen, wenn der Gläubiger selbst schreibt</span></label>
+      <div class="combo"><label>Inkassobüro oder Anwalt<input name="via" autocomplete="off" value="${esc(p.via)}"><span class="hint">Leer lassen, wenn der Gläubiger selbst schreibt</span></label></div>
       <div class="two">
         <label>${draft.manual ? 'Stand vom' : 'Datum des Briefs'}<input type="date" name="date" max="${isoToday()}" value="${p.date || ''}" class="${p.date ? '' : 'check'}"></label>
         <label>Zahlungsfrist<input type="date" name="due" value="${p.due || ''}">${p.dueComputed ? '<span class="hint">Aus dem Briefdatum berechnet</span>' : ''}</label>
@@ -203,7 +229,7 @@ function review() {
   const hint = () => {
     if (!f.target_) return;
     const d = byId(f.target_.value);
-    $('#thint').textContent = d ? `Bisher ${euro(summary(d).open)}, Stand ${day(summary(d).asOf)}. Der Betrag wird ersetzt, nicht addiert.`
+    $('#thint').textContent = d ? `${shown ? `Bisher ${euro(summary(d).open)}, Stand ${day(summary(d).asOf)}. ` : ''}Der Betrag wird ersetzt, nicht addiert.`
       : m ? `Bei ${m.creditor} gibt es schon einen Eintrag. Geht es um dieselbe Schuld, wählen Sie ihn hier aus, sonst zählt sie doppelt.`
         : 'Hat ein Inkassobüro eine bekannte Schuld übernommen? Dann hier den alten Eintrag auswählen.';
   };
@@ -212,6 +238,9 @@ function review() {
   // Beim Eintippen auf vorhandene Einträge desselben Gläubigers hinweisen
   if (f.target_ && draft.manual) f.creditor.addEventListener('change', () => { const x = findMatch({ creditor: f.creditor.value, ref: '' }, '', debts); m = x && byId(x.id); hint(); });
   hint();
+  // Eigene Namen nur vorschlagen, wenn die Daten gerade sichtbar sind
+  const used = (k) => (shown ? [...debts].sort((a, b) => b.updated - a.updated).map((d) => d[k]).slice(0, 3) : []);
+  combo(f.creditor, CREDITOR_NAMES, used('creditor')); combo(f.via, COLLECTOR_NAMES, used('via'));
   onClick('[data-show]', (b) => { const x = draft.pages[b.dataset.show]; showPhoto(x.full || x.url); });
   onClick('[data-amt]', (b) => { f.amount.value = plain(+b.dataset.amt); app.querySelectorAll('[data-amt]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
   f.oninput = (e) => e.target.classList.remove('check');
@@ -318,13 +347,14 @@ function payment(d) {
   });
 }
 function edit(d) {
-  form('Angaben ändern', `<label>Gläubiger<input name="creditor" value="${esc(d.creditor)}"></label><label>Inkassobüro oder Anwalt<input name="via" value="${esc(d.via)}"></label><label>Aktenzeichen<input name="ref" value="${esc(d.ref)}"></label><label>Offener Betrag in Euro<input name="amount" inputmode="decimal" value="${plain(summary(d).balance)}"></label><label>Zahlungsfrist<input type="date" name="due" value="${d.due || ''}"></label>`, (v) => {
+  form('Angaben ändern', `<div class="combo"><label>Gläubiger<input name="creditor" autocomplete="off" value="${esc(d.creditor)}"></label></div><div class="combo"><label>Inkassobüro oder Anwalt<input name="via" autocomplete="off" value="${esc(d.via)}"></label></div><label>Aktenzeichen<input name="ref" value="${esc(d.ref)}"></label><label>Offener Betrag in Euro<input name="amount" inputmode="decimal" value="${plain(summary(d).balance)}"></label><label>Zahlungsfrist<input type="date" name="due" value="${d.due || ''}"></label>`, (v) => {
     const amount = toCents(v.amount);
     if (!v.creditor.trim()) return 'Bitte den Gläubiger eintragen.';
     if (amount == null) return 'Bitte den Betrag eintragen, zum Beispiel 1.234,56.';
     const entries = amount === summary(d).balance ? d.entries : [...d.entries, { id: uid(), type: 'letter', kind: 'sonstiges', date: isoToday(), amount, note: 'Betrag von Hand geändert', created: Date.now(), photos: [] }];
     save({ ...d, entries, creditor: v.creditor.trim(), via: v.via.trim(), ref: v.ref.trim(), due: v.due || null });
   });
+  combo($('[name=creditor]', dlg), CREDITOR_NAMES, []); combo($('[name=via]', dlg), COLLECTOR_NAMES, []);
 }
 
 // ---------- Ratenzahlung ----------

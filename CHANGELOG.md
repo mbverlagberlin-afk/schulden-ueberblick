@@ -2,6 +2,10 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.7.0
+- Neues Logo und passende Farben.
+- Beim Eintragen erscheinen Vorschläge für Inkassobüros und Firmen.
+
 ## 1.6.0
 - Neue Startseite: Beträge und Namen sind verborgen, bis Sie auf „Daten anzeigen“ tippen.
 

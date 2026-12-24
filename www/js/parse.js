@@ -165,6 +165,7 @@ const CREDITORS = [
   ['Vattenfall', /vattenfall/i], ['E.ON', /\bE\.ON\b/], ['AOK', /\bAOK\b/], ['Techniker Krankenkasse', /techniker krankenkasse/i], ['BARMER', /\bBARMER\b/i], ['DAK-Gesundheit', /\bDAK\b/],
   ['Deutsche Bahn', /deutsche bahn|db fernverkehr|db vertrieb/i], ['TARGOBANK', /targobank/i], ['Santander', /santander/i], ['Consors Finanz', /consors\s?finanz/i], ['BAUR', /\bBAUR\b/],
 ];
+export const knownNames = [COLLECTORS, CREDITORS].map((l) => l.map(([n]) => n));
 const COLLECT_WORD = /inkasso|rechtsanw[aä]lt|kanzlei|forderungsmanagement|receivables/i;
 const ORG = /\b(gmbh|mbh|ag|se|kg|kgaa|ohg|ug|e\.? ?g|e\. ?v\.?|bank|sparkasse|stadtwerke|krankenkasse|versicherung|finanzamt|hauptzollamt|jobcenter|familienkasse|stadtkasse|landeskasse|gemeindekasse|justizkasse|amtsgericht|bundesagentur|gerichtsvollzieher(?:in)?)\b|inkasso|rechtsanw[aä]lt|stadtwerke|kasse\b|bezirksamt|studierendenwerk|hausverwaltung/i;
 
