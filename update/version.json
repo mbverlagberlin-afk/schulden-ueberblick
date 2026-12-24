@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
-  "versionCode": 10600,
-  "apk": "Schuldenblick-1.6.0.apk",
-  "size": 6396016,
-  "sha256": "6d52ac213a400d3ce7d9bc1b41423f6b7c9833bac9c477f30e4b960151bc494d",
-  "notes": "Neue Startseite: Beträge und Namen sind verborgen, bis Sie auf „Daten anzeigen“ tippen."
+  "version": "1.7.0",
+  "versionCode": 10700,
+  "apk": "Schuldenblick-1.7.0.apk",
+  "size": 6395827,
+  "sha256": "8773f5f22a4c1732cd36275179e2f86bf872d6e192889c677a245d0d761ba7e2",
+  "notes": "Neues Logo und passende Farben. Beim Eintragen erscheinen Vorschläge für Inkassobüros und Firmen."
 }
