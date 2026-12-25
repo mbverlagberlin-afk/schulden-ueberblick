@@ -454,8 +454,10 @@ function rates(id) {
   };
 }
 
-// ---------- Update (nur Version aus dem OneAppStore) ----------
-const updater = cap?.isPluginAvailable?.('Updater') ? (m) => cap.nativePromise('Updater', m, {}) : null;
+// ---------- Update ----------
+// Im Play Store lädt und installiert Google, die Fassung aus dem eigenen Store macht es selbst
+const googlePlay = !!cap?.isPluginAvailable?.('PlayUpdater'), plugin = googlePlay ? 'PlayUpdater' : 'Updater';
+const updater = googlePlay || cap?.isPluginAvailable?.('Updater') ? (m) => cap.nativePromise(plugin, m, {}) : null;
 let update = null, updating = false;
 async function checkUpdate(manual) {
   if (!updater || updating) return;
@@ -471,6 +473,7 @@ async function checkUpdate(manual) {
 }
 const updateNote = () => (update ? `<div class="note"><p><b>Version ${esc(update.version)} ist da</b></p>${update.notes ? `<p>${esc(update.notes)}</p>` : ''}<button data-update style="margin-top:.4rem">Jetzt aktualisieren</button></div>` : '');
 async function installUpdate() {
+  if (googlePlay) { try { await updater('install'); } catch (e) { console.error(e); toast('Google Play konnte das Update nicht starten. Bitte später noch einmal versuchen.'); } return; }
   if (updating || !(await ask(`Auf Version ${update.version} aktualisieren?`, `${update.notes ? update.notes + ' ' : ''}Download etwa ${Math.max(1, Math.round(update.size / 1048576))} MB. Ihre Daten bleiben erhalten. Die App schließt sich danach, bitte wieder öffnen.`, 'Aktualisieren'))) return;
   updating = true;
   try {
@@ -521,7 +524,7 @@ function privacy() {
     <p>Verantwortlich ist OneBerlinMedia. Anschrift: <a href="https://oneberlinmedia.de/impressum/" target="_blank" rel="noopener">Impressum</a>, E-Mail: kontakt@oneberlinmedia.de.</p>
     <h2>Ihre Briefe und Beträge</h2><p>Fotos, erkannter Text und alle Einträge werden nur auf diesem Gerät gespeichert und verarbeitet. Auch die Texterkennung läuft auf dem Gerät. Wir erhalten nichts davon. Es gibt kein Konto, keine Werbung und keine Auswertung Ihrer Nutzung.</p>
     <h2>Kamera</h2><p>Die App öffnet die Kamera-App Ihres Geräts, wenn Sie einen Brief fotografieren, und verwendet nur dieses Foto.</p>
-    ${updater ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei GitHub (GitHub Inc., USA) nach einer neuen Version. Dabei wird technisch bedingt Ihre IP-Adresse übertragen, aber keine Daten aus der App. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : ''}
+    ${googlePlay ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei Google Play nach einer neuen Version. Für Download und Updates gilt die Datenschutzerklärung von Google. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : updater ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei GitHub (GitHub Inc., USA) nach einer neuen Version. Dabei wird technisch bedingt Ihre IP-Adresse übertragen, aber keine Daten aus der App. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : ''}
     <h2>Weitergeben und Löschen</h2><p>Listen und Sicherungen verlassen das Gerät nur, wenn Sie sie selbst teilen. Einträge können Sie jederzeit löschen. Mit der App werden alle Daten entfernt.</p>`;
 }
 

@@ -9,9 +9,9 @@ Von [OneBerlinMedia](https://oneberlinmedia.de/app-store/).
 
 | | OneAppStore (`direct`) | Google Play (`play`) |
 |---|---|---|
-| Kennung | `de.onemultimedia.schulden` | `de.onemultimedia.schulden.play` |
+| Kennung | `de.onemultimedia.schulden` | `de.onemultimedia.schulden` |
 | Datei | APK aus `update/` | AAB aus `./gradlew bundlePlayRelease` |
-| Updates | App prüft täglich und aktualisiert sich selbst | macht Google Play |
+| Updates | App prüft täglich und aktualisiert sich selbst | App prüft täglich, Google Play lädt und installiert |
 
 ## Neue Version veröffentlichen
 
@@ -20,6 +20,10 @@ Von [OneBerlinMedia](https://oneberlinmedia.de/app-store/).
 
 GitHub prüft Signatur und Prüfsumme und stellt das Update online. Installierte Apps finden es bei der nächsten Suche.
 Download-Adresse für den Store, immer die neueste Version: https://mbverlagberlin-afk.github.io/schulden-ueberblick/update/Schuldenblick.apk
+
+## Google Play
+`npx cap sync android && cd android && ./gradlew bundlePlayRelease` baut die Fassung für den Play Store. Sie kann dasselbe wie die Fassung von der Webseite, nur Updates lädt und installiert dort Google (`android/app/src/play`).
+Zum Hochladen gehört der Schlüssel aus `android/play-key.properties`, der nie ins Repository kommt. Texte, Bilder und Antworten für die Play Console: [`store/play/ANLEITUNG.md`](store/play/ANLEITUNG.md).
 
 ## Signaturschlüssel
 

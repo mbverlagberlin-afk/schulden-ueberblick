@@ -19,6 +19,10 @@ if (System.getenv('KEYSTORE_FILE')) {
     sign['storeFile'] = new File(signFile.parentFile, sign['storeFile']).path
 }
 
+// Eigener Hochlade-Schlüssel für die Play Console, liegt nie im Repository
+def playSign = new Properties()
+if (rootProject.file('play-key.properties').exists()) rootProject.file('play-key.properties').withInputStream { playSign.load(it) }
+
 // Einzige Quelle der Version ist package.json: 1.2.3 ergibt den Versionscode 10203
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
 def (vMajor, vMinor, vPatch) = appVersion.tokenize('.')*.toInteger()
@@ -33,8 +37,8 @@ android {
             // Nur für Tests per -PupdateUrl=... umstellbar
             buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: 'https://mbverlagberlin-afk.github.io/schulden-ueberblick/update/'}\""
         }
-        // Google Play: Updates macht Google, Selbst-Update ist dort verboten
-        play { dimension 'dist'; applicationIdSuffix '.play' }
+        // Google Play: gleiche App, nur die Updates laufen über Googles Update-Funktion
+        play { dimension 'dist' }
     }
     namespace = "de.onemultimedia.schulden"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -51,6 +55,14 @@ android {
         }
     }
     signingConfigs {
+        play {
+            if (playSign['storeFile']) {
+                storeFile rootProject.file(playSign['storeFile'])
+                storePassword playSign['storePassword']
+                keyAlias playSign['keyAlias']
+                keyPassword playSign['keyPassword']
+            }
+        }
         release {
             if (sign['storeFile']) {
                 storeFile file(sign['storeFile'])
@@ -60,9 +72,12 @@ android {
             }
         }
     }
+    productFlavors {
+        direct { if (sign['storeFile']) signingConfig signingConfigs.release }
+        play { if (playSign['storeFile']) signingConfig signingConfigs.play }
+    }
     buildTypes {
         release {
-            if (sign['storeFile']) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -70,6 +85,7 @@ android {
 }
 
 dependencies {
+    playImplementation 'com.google.android.play:app-update:2.1.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
