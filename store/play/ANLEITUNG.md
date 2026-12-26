@@ -8,7 +8,7 @@ An der App wird nichts geändert: Alle Funktionen und Zugriffe bleiben. Die Zust
 | App-Name | Schuldenblick: Schulden ordnen |
 | Paketname | `de.onemultimedia.schulden` |
 | Version | 1.8.0 (Versionscode 10800) |
-| Datei | `Schuldenblick-1.8.0-play.aab` |
+| Datei | [Schuldenblick-1.8.0-play.aab](https://raw.githubusercontent.com/mbverlagberlin-afk/eigener-app-store-auf-webseite/app-dateien/Schuldenblick-1.8.0-play.aab) |
 | Sprache | Deutsch – de-DE |
 | Art | App, kostenlos |
 | Kategorie | Finanzen |
