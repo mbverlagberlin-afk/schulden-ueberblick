@@ -13,9 +13,15 @@ try {
     await ph.screenshot({ path: `${out}/brief${i}.jpg`, type: 'jpeg', quality: 80 });
   }
   const ctx = await b.newContext({ ...devices['Pixel 7'], locale: 'de-DE', acceptDownloads: true }); const p = await ctx.newPage();
-  const ext = []; p.on('request', (r) => { if (!/^(http:\/\/localhost:8099|data:|blob:)/.test(r.url())) ext.push(r.url()); });
+  const ad = { ad: 7, label: 'Eigenwerbung', title: 'Testbanner', url: 'https://oneberlinmedia.de/?zhk_klick=7', image: 'https://oneberlinmedia.de/b.png' }, hits = [];
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
+  await ctx.route('https://oneberlinmedia.de/**', (r) => { const u = r.request().url(); if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
+    if (u.endsWith('b.png')) return r.fulfill({ path: 'www/icons/icon-192.png' });
+    if (u.endsWith('/hit')) hits.push(r.request().postData()); return r.fulfill({ headers: cors, json: u.endsWith('/hit') ? {} : { banner: ad } }); });
+  const ext = []; p.on('request', (r) => { if (!/^(http:\/\/localhost:8099|https:\/\/oneberlinmedia\.de\/(b\.png|wp-json\/)|data:|blob:)/.test(r.url())) ext.push(r.url()); });
   p.on('pageerror', (e) => { fails++; console.log('JS-FEHLER', e.message); }); p.on('console', (m) => { if (m.type() === 'error') { fails++; console.log('KONSOLE', m.text()); } });
-  await p.goto('http://localhost:8099/'); await p.waitForSelector('[data-cam]'); await p.screenshot({ path: `${out}/ui-leer.png` });
+  await p.goto('http://localhost:8099/'); await p.waitForSelector('[data-cam]'); await p.waitForSelector('.ad img'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/ui-leer.png` });
+  assert.equal(await p.getAttribute('.ad a', 'href'), ad.url); assert.deepEqual(hits, ['{"kind":"view","id":7}'], 'Einblendung einmal gezählt');
   await p.evaluate(() => navigator.serviceWorker.ready); await ctx.setOffline(true); // ab hier ohne Internet
   await p.reload(); await p.waitForSelector('[data-cam]');
   for (const [i, l] of letters.entries()) {

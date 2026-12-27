@@ -2,6 +2,9 @@
 
 Der oberste Abschnitt erscheint in der App beim Update.
 
+## 1.9.0
+- Auf der Startseite steht jetzt ein Werbebanner. Damit bleibt die App kostenlos. Ihre Briefe und Beträge bleiben weiterhin nur auf Ihrem Gerät.
+
 ## 1.8.0
 - Neue Seite mit kostenlosen Hilfsangeboten: Beratungsstellen, Inkasso-Check, Hilfe bei Post vom Gericht.
 

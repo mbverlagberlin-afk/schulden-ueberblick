@@ -51,7 +51,7 @@ HILFE FINDEN
 
 IHRE DATEN BLEIBEN BEI IHNEN
 • Fotos, Beträge und Texterkennung bleiben auf dem Gerät
-• Kein Konto, keine Werbung, keine Auswertung
+• Kein Konto, keine Auswertung, kein Werbenetzwerk
 • Beträge sind beim Öffnen verborgen
 • Liste als Tabelle oder Sicherung nur, wenn Sie sie selbst weitergeben
 
@@ -70,7 +70,7 @@ Eine App von OneBerlinMedia aus Berlin.
 
 | Frage | Antwort |
 |---|---|
-| Werbung | Nein |
+| Werbung | Ja (eigenes Banner auf der Startseite, ohne Werbenetzwerk) |
 | App-Zugriff | Alle Funktionen sind ohne besonderen Zugang nutzbar |
 | Zielgruppe | Nur „18 Jahre und älter“ |
 | Werbe-ID | Nein |

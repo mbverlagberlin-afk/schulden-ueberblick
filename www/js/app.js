@@ -3,6 +3,7 @@ import { summary, totals, sortEntries, daysBetween, TERMS, addMonths, rateFor, p
 import { suggest, COLLECTOR_NAMES, CREDITOR_NAMES } from './names.js';
 import { VERSION } from './version.js';
 import { parseLetter, findMatch, toCents, isoToday, KINDS, normRef } from './parse.js';
+import { showBanner } from './banner.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), dlg = $('#dlg');
@@ -62,13 +63,14 @@ function item(d) {
 const EYE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 const FOOT = '<div class="foot three"><div><button class="main" data-cam>Brief fotografieren</button><button data-manual>Von Hand eintragen</button><button data-gal>Bild wählen</button></div></div>';
 const BRAND = '<img class="logo" src="icons/icon-192.png" alt=""><h1 class="brand">Schulden<span>blick</span></h1>';
-function wireHome() { onClick('[data-manual]', () => manual()); onClick('[data-update]', installUpdate); wirePick(null); }
+function wireHome() { showBanner($('.ad')); onClick('[data-manual]', () => manual()); onClick('[data-update]', installUpdate); wirePick(null); }
 /** Neutrale Startseite: Wer mit aufs Handy schaut, sieht weder Beträge noch Namen. */
 function cover() {
   app.innerHTML = `
     <div class="bar">${BRAND}<button class="plain" data-go="/mehr">Mehr</button></div>
     ${updateNote()}
     <div class="cover"><span class="covereye">${EYE}<path d="M4 20 20 4"/></svg></span><h2>Ihre Daten sind verborgen</h2><button data-show>Daten anzeigen</button><p><button class="plain" data-go="/hilfe">Hilfe bei Schulden</button></p></div>
+    <div class="ad"></div>
     ${FOOT}`;
   onClick('[data-show]', () => { shown = true; render(); });
   wireHome();
@@ -86,6 +88,7 @@ function home() {
       <div class="sum"><span class="soft">Offen insgesamt</span><strong class="num">${euro(t.open)}</strong>
         <span class="soft">bei ${t.creditors} ${t.creditors === 1 ? 'Gläubiger' : 'Gläubigern'}. Zuletzt aktualisiert am ${day(isoToday(new Date(t.lastUpdate)))}</span>
         ${monthly ? `<p><b class="num">${euro(monthly)}</b> Raten im Monat (${plans.length} ${plans.length === 1 ? 'Ratenplan' : 'Ratenpläne'})</p>` : ''}</div>
+      <div class="ad"></div>
       ${court.map((d) => `<div class="note warn"><p><b>${esc(KINDS[d.kind])}: ${esc(d.creditor)}</b></p><p>Ab der Zustellung haben Sie nur zwei Wochen für einen ${d.kind === 'mahnbescheid' ? 'Widerspruch' : 'Einspruch'}. Maßgeblich ist das Datum auf dem gelben Umschlag.</p><button data-go="/hilfe">Hilfe finden</button></div>`).join('')}
       ${open.length ? `<div class="listhead"><h2>Offene Schulden</h2><select id="sort" aria-label="Sortieren">
         ${[['amount', 'Höchster Betrag'], ['due', 'Nächste Frist'], ['age', 'Ältester Stand'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -93,7 +96,7 @@ function home() {
       ${done.length ? `<details><summary>Erledigt (${done.length})</summary><ul class="list done">${done.map(item).join('')}</ul></details>` : ''}`
     : `<div class="sum"><strong>Noch nichts eingetragen</strong></div>
       <p>Fotografieren Sie einen Brief, und die App liest Gläubiger, Betrag, Datum und Aktenzeichen aus. Oder tragen Sie alles von Hand ein.</p>
-      <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p>`}
+      <p class="soft">Fotos und Daten bleiben auf diesem Gerät. Es wird nichts hochgeladen.</p><div class="ad"></div>`}
     <p class="helplink"><button class="plain" data-go="/hilfe">Hilfe bei Schulden</button></p>
     ${FOOT}`;
   $('#sort')?.addEventListener('change', (e) => { sort = e.target.value; localStorage.setItem('sort', sort); home(); });
@@ -522,7 +525,8 @@ function privacy() {
   app.innerHTML = `
     <div class="bar"><button class="plain back" data-back aria-label="Zurück">‹</button><h1>Datenschutz</h1></div>
     <p>Verantwortlich ist OneBerlinMedia. Anschrift: <a href="https://oneberlinmedia.de/impressum/" target="_blank" rel="noopener">Impressum</a>, E-Mail: kontakt@oneberlinmedia.de.</p>
-    <h2>Ihre Briefe und Beträge</h2><p>Fotos, erkannter Text und alle Einträge werden nur auf diesem Gerät gespeichert und verarbeitet. Auch die Texterkennung läuft auf dem Gerät. Wir erhalten nichts davon. Es gibt kein Konto, keine Werbung und keine Auswertung Ihrer Nutzung.</p>
+    <h2>Ihre Briefe und Beträge</h2><p>Fotos, erkannter Text und alle Einträge werden nur auf diesem Gerät gespeichert und verarbeitet. Auch die Texterkennung läuft auf dem Gerät. Wir erhalten nichts davon. Es gibt kein Konto und keine Auswertung Ihrer Nutzung.</p>
+    <h2>Werbung</h2><p>Auf der Startseite steht ein Werbebanner für unsere eigenen Angebote oder für Firmen, die direkt bei uns gebucht haben. Die App lädt es von oneberlinmedia.de. Dabei wird technisch bedingt Ihre IP-Adresse übertragen, aber keine Daten aus der App. Das Banner wird zufällig ausgewählt, Werbenetzwerke sind nicht beteiligt. Wir zählen nur, wie oft ein Banner gezeigt und angetippt wird.</p>
     <h2>Kamera</h2><p>Die App öffnet die Kamera-App Ihres Geräts, wenn Sie einen Brief fotografieren, und verwendet nur dieses Foto.</p>
     ${googlePlay ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei Google Play nach einer neuen Version. Für Download und Updates gilt die Datenschutzerklärung von Google. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : updater ? '<h2>Updates</h2><p>Die App fragt höchstens einmal am Tag bei GitHub (GitHub Inc., USA) nach einer neuen Version. Dabei wird technisch bedingt Ihre IP-Adresse übertragen, aber keine Daten aus der App. Die automatische Suche können Sie unter „Mehr“ abschalten.</p>' : ''}
     <h2>Weitergeben und Löschen</h2><p>Listen und Sicherungen verlassen das Gerät nur, wenn Sie sie selbst teilen. Einträge können Sie jederzeit löschen. Mit der App werden alle Daten entfernt.</p>`;
