@@ -15,13 +15,19 @@ function tapOn(re) { // tippt ein Element der Android-Oberfläche an
   const n = [...xml.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((x) => re.test(x)); if (!n) return false;
   const [, a, b, c, d] = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).map(Number); sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`); return true;
 }
-let device;
+let device, popup = 0;
 async function attach() {
   await device?.close().catch(() => {});
   [device] = await _android.devices(); device.setDefaultTimeout(60000);
   sh(`am start -n ${PKG}/.MainActivity`);
   const view = await device.webView({ pkg: PKG }); const p = await view.page();
-  await p.waitForSelector('[data-cam]'); return p;
+  await p.waitForSelector('[data-cam]');
+  // Ein laufendes Werbefenster erscheint kurz nach dem Start. Schließen wie ein Nutzer, mit echtem Tippen auf das X.
+  if (await p.waitForSelector('.ad-window.on', { timeout: 6000 }).catch(() => null)) {
+    await sleep(1500); if (!popup++) shot('0-popup');
+    await until('Werbefenster schließen', () => tapOn(/(text|content-desc)="Schließen"/) && sleep(800).then(() => p.locator('.ad-window.on').count()).then((n) => !n), 20000);
+  }
+  return p;
 }
 const ok = (t) => console.log('ok  ' + t);
 
