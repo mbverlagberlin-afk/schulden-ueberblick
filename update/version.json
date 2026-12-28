@@ -1,8 +1,8 @@
 {
-  "version": "1.8.0",
-  "versionCode": 10800,
-  "apk": "Schuldenblick-1.8.0.apk",
-  "size": 6396719,
-  "sha256": "5c2d3bba51e2d905f46dc0217780329196e816ce37e3399866b8209c384f3c96",
-  "notes": "Neue Seite mit kostenlosen Hilfsangeboten: Beratungsstellen, Inkasso-Check, Hilfe bei Post vom Gericht."
+  "version": "1.9.0",
+  "versionCode": 10900,
+  "apk": "Schuldenblick-1.9.0.apk",
+  "size": 6399503,
+  "sha256": "266b555ad073b0414535fcfb1aef0d612f5a3fe5b0a70c20f780aa30609fba10",
+  "notes": "Auf der Startseite steht jetzt ein Werbebanner. Damit bleibt die App kostenlos. Ihre Briefe und Beträge bleiben weiterhin nur auf Ihrem Gerät."
 }
