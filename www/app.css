@@ -107,4 +107,13 @@ a.item { color: inherit; text-decoration: none; } a.item > b:nth-child(2) { colo
 
 .ad:not(:empty) { margin: 1rem 0; }
 .ad span { display: block; margin-bottom: .25rem; }
-.ad img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.ad span[hidden] { display: none; }
+.ad-frame { display: block; width: 100%; height: 1px; border: 0; background: transparent; color-scheme: normal; }
+.ad-window { position: fixed; z-index: 90; left: 0; right: 0; visibility: hidden; }
+.ad-window.on { visibility: visible; }
+.ad-window.popup { inset: 0; }
+.ad-window.popup .ad-frame { height: 100%; }
+.ad-window.sticky_top { top: 0; }
+.ad-window.sticky_bottom, .ad-window.slide_in { bottom: 0; }
+.ad-window.slide_in { left: auto; width: 100%; }
+.ad-window.slide_in.left { left: 0; right: auto; }

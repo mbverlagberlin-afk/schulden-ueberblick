@@ -13,15 +13,18 @@ try {
     await ph.screenshot({ path: `${out}/brief${i}.jpg`, type: 'jpeg', quality: 80 });
   }
   const ctx = await b.newContext({ ...devices['Pixel 7'], locale: 'de-DE', acceptDownloads: true }); const p = await ctx.newPage();
-  const ad = { ad: 7, label: 'Eigenwerbung', title: 'Testbanner', url: 'https://oneberlinmedia.de/?zhk_klick=7', image: 'https://oneberlinmedia.de/b.png' }, hits = [];
+  const ad = { ad: 7, label: 'Eigenwerbung', title: 'Testbanner', url: 'https://oneberlinmedia.de/?zhk_klick=7', seite: 'https://oneberlinmedia.de/?zhk_live=7' }, win = { ad: 8, title: 'Aktion', url: 'https://oneberlinmedia.de/?zhk_klick=8', seite: 'https://oneberlinmedia.de/?zhk_live=8', art: 'popup', nach: 1, pause: 1440 }, hits = [];
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
   await ctx.route('https://oneberlinmedia.de/**', (r) => { const u = r.request().url(); if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
-    if (u.endsWith('b.png')) return r.fulfill({ path: 'www/icons/icon-192.png' });
-    if (u.endsWith('/hit')) hits.push(r.request().postData()); return r.fulfill({ headers: cors, json: u.endsWith('/hit') ? {} : { banner: ad } }); });
-  const ext = []; p.on('request', (r) => { if (!/^(http:\/\/localhost:8099|https:\/\/oneberlinmedia\.de\/(b\.png|wp-json\/)|data:|blob:)/.test(r.url())) ext.push(r.url()); });
+    const live = u.match(/zhk_live=(\d)/)?.[1]; if (live) return r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;background:#0b1f44;color:#fff">Banner ${live}<button id="zu" onclick="parent.postMessage({zhk:${live},zu:1},'*')">x</button><script>parent.postMessage({zhk:${live},hoehe:154},'*')</script>` });
+    if (u.endsWith('/hit')) hits.push(r.request().postData()); return r.fulfill({ headers: cors, json: u.endsWith('/hit') ? {} : { banner: ad, fenster: win } }); });
+  const ext = []; p.on('request', (r) => { if (!/^(http:\/\/localhost:8099|https:\/\/oneberlinmedia\.de\/(\?zhk_live=|wp-json\/)|data:|blob:)/.test(r.url())) ext.push(r.url()); });
   p.on('pageerror', (e) => { fails++; console.log('JS-FEHLER', e.message); }); p.on('console', (m) => { if (m.type() === 'error') { fails++; console.log('KONSOLE', m.text()); } });
-  await p.goto('http://localhost:8099/'); await p.waitForSelector('[data-cam]'); await p.waitForSelector('.ad img'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/ui-leer.png` });
-  assert.equal(await p.getAttribute('.ad a', 'href'), ad.url); assert.deepEqual(hits, ['{"kind":"view","id":7}'], 'Einblendung einmal gezählt');
+  await p.goto('http://localhost:8099/'); await p.waitForSelector('[data-cam]'); await p.waitForFunction(() => document.querySelector('.ad iframe')?.offsetHeight === 154); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/ui-leer.png` });
+  assert.deepEqual(hits, ['{"kind":"view","id":7}'], 'Einblendung einmal gezählt');
+  await p.waitForSelector('.ad-window.popup.on'); await p.screenshot({ path: `${out}/ui-popup.png` });
+  await p.frameLocator('.ad-window iframe').locator('#zu').click(); await p.waitForSelector('.ad-window', { state: 'detached' });
+  assert.equal(hits.length, 2, 'Popup einmal gezählt');
   await p.evaluate(() => navigator.serviceWorker.ready); await ctx.setOffline(true); // ab hier ohne Internet
   await p.reload(); await p.waitForSelector('[data-cam]');
   for (const [i, l] of letters.entries()) {
@@ -52,7 +55,7 @@ try {
   await p.goto('http://localhost:8099/#/'); await p.click('[data-manual]'); await p.click('button[type=submit]'); await p.waitForSelector('#err:not([hidden])');
   await p.fill('[name=creditor]', 'telekom'); await p.fill('[name=amount]', '75'); assert.match(await p.textContent('#thint'), /schon einen Eintrag/); await p.screenshot({ path: `${out}/ui-hand.png` });
   await p.fill('[name=creditor]', 'Zahnarzt Dr. Beispiel'); await p.click('button[type=submit]'); await p.waitForSelector('.hist'); assert.match(await p.textContent('.sum strong'), /75,00/);
-  await p.click('[data-manual]'); await p.waitForSelector('#f'); assert.equal(await p.inputValue('[name=creditor]'), 'Zahnarzt Dr. Beispiel'); await p.fill('[name=amount]', '60,50'); await p.click('button[type=submit]'); await p.waitForFunction(() => /60,50/.test(document.querySelector('.sum strong')?.textContent));
+  await p.click('[data-manual]'); await p.waitForSelector('#f'); await p.waitForTimeout(300); assert.equal(await p.inputValue('[name=creditor]'), 'Zahnarzt Dr. Beispiel'); await p.fill('[name=amount]', '60,50'); await p.click('button[type=submit]'); await p.waitForFunction(() => /60,50/.test(document.querySelector('.sum strong')?.textContent));
   assert.equal(await p.locator('.hist li').count(), 2); await p.waitForTimeout(3600); await p.screenshot({ path: `${out}/ui-hand-detail.png` });
   await p.goto('http://localhost:8099/#/'); await p.waitForFunction(() => document.querySelectorAll('.list .item').length === 6); await p.screenshot({ path: `${out}/ui-start.png` });
   // Ratenplan: Laufzeit wählen, eigene Rate, speichern, Rate abhaken
