@@ -22,12 +22,14 @@ async function attach() {
   sh(`am start -n ${PKG}/.MainActivity`);
   const view = await device.webView({ pkg: PKG }); const p = await view.page();
   await p.waitForSelector('[data-cam]');
-  // Ein laufendes Werbefenster erscheint kurz nach dem Start. Schließen wie ein Nutzer, mit echtem Tippen auf das X.
-  if (await p.waitForSelector('.ad-window.on', { timeout: 6000 }).catch(() => null)) {
-    await sleep(1500); if (!popup++) shot('0-popup');
+  if (!newApk || popup++) return p;
+  // Beim ersten Start mit echter Werbung: Ein laufendes Werbefenster schließen wie ein Nutzer, mit Tippen auf das X. Danach ohne Werbung.
+  if (await p.waitForSelector('.ad-window.on', { timeout: 25000 }).catch(() => null)) {
+    await sleep(2500); shot('0-popup');
     await until('Werbefenster schließen', () => tapOn(/(text|content-desc)="Schließen"/) && sleep(800).then(() => p.locator('.ad-window.on').count()).then((n) => !n), 20000);
+    ok('Werbefenster erscheint und lässt sich schließen');
   }
-  return p;
+  await p.evaluate(() => localStorage.setItem('ohne-werbung', '1')); return p;
 }
 const ok = (t) => console.log('ok  ' + t);
 

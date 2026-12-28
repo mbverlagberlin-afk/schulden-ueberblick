@@ -6,6 +6,7 @@ const post = (path, body) => fetch(API + path, { method: 'POST', headers: { 'Con
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const good = (x) => (x && Number.isInteger(x.ad) && [x.seite, x.url].every((u) => String(u).startsWith(HOME)) ? x : null);
 async function load() {
+  if (localStorage.getItem('ohne-werbung')) return { at: 0 }; // nur für automatische Tests
   const old = read('werbung'); if (old && Date.now() - old.at < old.keep && Date.now() >= old.at) return old;
   const x = { at: Date.now(), keep: 5 * 60e3, ad: null, win: null };
   if (!navigator.onLine) return x;
@@ -43,7 +44,9 @@ function planWindow(x) {
     // Nicht über offene Dialoge oder im Hintergrund.
     if (document.hidden || document.querySelector('dialog[open]')) { if (tries < 60) setTimeout(start, 2000, tries + 1); return; }
     const box = document.createElement('div'); box.className = `ad-window ${['popup', 'slide_in', 'sticky_top'].includes(w.art) ? w.art : 'sticky_bottom'}${w.seite_rechts ? '' : ' left'}`;
+    box.style.pointerEvents = 'none'; // Wer gerade tippen wollte, trifft noch die App und nicht versehentlich die Werbung.
     const f = frame(w, (h) => {
+      setTimeout(() => { box.style.pointerEvents = ''; }, 700);
       if (w.art !== 'popup') f.style.height = `${h}px`;
       box.classList.add('on'); seen(w.ad);
       localStorage.setItem('werbefenster', JSON.stringify({ ...(read('werbefenster') || {}), [w.ad]: Date.now() }));
